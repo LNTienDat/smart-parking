@@ -1,22 +1,61 @@
-# Smart Parking — Quản lý bãi đỗ xe
+# Smart Parking — Phần mềm Quản lý Bãi đỗ xe Thông minh
 
-Ứng dụng Java Swing quản lý xe vào/ra, tự cấp vị trí, tính phí theo giờ, lịch sử và doanh thu. Dự án kết nối SQL Server 2022 bằng Microsoft JDBC Driver.
+Ứng dụng Desktop viết hoàn toàn bằng **Java (Java 17+ / Swing + FlatLaf)** kết nối **Microsoft SQL Server 2022** qua JDBC, giải quyết đầy đủ bài toán vận hành bãi đỗ xe thông minh theo kiến trúc phân lớp (`Model - DAO - Service - UI`).
 
-## Yêu cầu
+## Các tính năng nổi bật
 
-- JDK 17 trở lên và Apache Maven 3.8 trở lên.
-- SQL Server 2022 đang chạy, bật TCP/IP ở cổng 1433.
-- Một tài khoản SQL Server Authentication có quyền tạo bảng và ghi dữ liệu trong database `smart_parking`.
+1. **Đăng nhập & Phân quyền (RBAC)**
+   - Phân chia vai trò `ADMIN` (Quản trị viên) và `STAFF` (Nhân viên trực cổng).
+   - Mật khẩu băm an toàn bằng `PBKDF2WithHmacSHA256` kèm salt ngẫu nhiên.
+   - Tài khoản khởi tạo mặc định (có thể đổi mật khẩu và tạo thêm trong mục Quản trị):
+     - Quản trị viên: `admin` / `admin123`
+     - Nhân viên trực cổng: `nhanvien` / `123456`
 
-## 1. Bật TCP/IP cho SQL Server
+2. **Cổng thông minh (Smart Gate - Check-in & Check-out)**
+   - **Mô phỏng Camera nhận diện biển số (ANPR)**: Quét giả lập khung hình camera trực tiếp hoặc nạp ảnh biển số từ máy tính.
+   - **Điều khiển Barie Cổng vào / Cổng ra**: Trạng thái mở/đóng trực quan theo từng giao dịch.
+   - **Vé gửi xe thông minh (QR Code)**: Tự sinh mã vé duy nhất (`SP-yyMMdd-XXXX`) kèm ảnh QR Code, hỗ trợ xuất/lưu ảnh PNG.
+   - **Nhận diện Vé tháng tự động**: Cảnh báo xe có vé tháng còn hạn và tự động ưu tiên ô đỗ cố định (nếu có).
+   - **Thanh toán linh hoạt**: Hỗ trợ *Tiền mặt* hoặc *Chuyển khoản QR* (hiển thị mã QR thanh toán và xuất biên lai chi tiết).
 
-Mở **SQL Server Configuration Manager** → **SQL Server Network Configuration** → **Protocols for MSSQLSERVER** (hoặc instance bạn cài) → bật **TCP/IP**. Trong thuộc tính TCP/IP, đặt TCP Port `1433` ở IPAll nếu dùng cổng mặc định. Khởi động lại dịch vụ SQL Server sau khi đổi cấu hình. Nếu cài named instance, cần dùng đúng cổng của instance thay vì 1433.
+3. **Sơ đồ bãi đỗ xe trực quan (Interactive Smart Map)**
+   - Hiển thị lưới các ô đỗ theo từng khu vực: **Khu A - Xe máy (`M01–M15`)**, **Khu B - Ô tô (`O01–O05`)**, **Khu E - Xe điện (`E01–E04`)**.
+   - Phân biệt màu sắc trạng thái: *Còn trống*, *Đang sử dụng* (kèm biển số và thời gian đỗ), *Đặt trước (Vé tháng)*, *Bảo trì*.
+   - Nhấp trực tiếp vào ô để nhận xe nhanh, làm thủ tục trả xe hoặc quản lý trạng thái vị trí (Admin).
 
-## 2. Bật đăng nhập SQL và tạo database
+4. **Tổng quan & Biểu đồ phân tích (Dashboard & Analytics)**
+   - Thẻ KPI thời gian thực: Chỗ trống sẵn sàng, Xe đang gửi, Doanh thu hôm nay/tháng, Vé tháng hoạt động.
+   - Biểu đồ cột doanh thu 7 ngày gần nhất và biểu đồ tròn tỷ lệ lấp đầy theo loại xe (vẽ bằng Java2D).
 
-Trong SSMS, kết nối bằng Windows Authentication. Bấm phải máy chủ → **Properties** → **Security** → chọn **SQL Server and Windows Authentication mode**, sau đó khởi động lại dịch vụ SQL Server.
+5. **Vé tháng, Lịch sử & Xuất báo cáo CSV**
+   - Đăng ký mới, gia hạn, khóa/mở khóa vé tháng, gán ô đỗ cố định (`RESERVED`).
+   - Tra cứu lịch sử đa tiêu chí (khoảng thời gian, loại xe, trạng thái, biển số/mã vé), thống kê tổng doanh thu động theo bộ lọc và xuất báo cáo CSV chuẩn UTF-8 BOM (mở trực tiếp trên Excel).
 
-Mở cửa sổ **New Query** trong SSMS và chạy:
+6. **Cấu hình bảng giá linh hoạt & Nhật ký hệ thống**
+   - Chỉnh trực tiếp đơn giá/giờ, số phút miễn phí đầu, phụ thu qua đêm, mức trần ngày và giá vé tháng cho từng loại xe.
+   - Tự động lưu nhật ký thao tác (`audit_logs`) và giao dịch SQL Server an toàn bằng JDBC Transaction + Row Lock (`UPDLOCK, ROWLOCK`).
+
+## Kiến trúc mã nguồn
+
+```text
+src/
+├── main/java/vn/edu/parking/
+│   ├── ParkingApp.java          # Điểm khởi chạy ứng dụng, nạp FlatLaf & cấu hình DB
+│   ├── config/                  # Cấu hình kết nối DB, ConnectionFactory & DatabaseInitializer
+│   ├── model/                   # Các thực thể & DTO (Spot, Session, PricingRule, MonthlyPass, User, Stats)
+│   ├── dao/                     # Truy xuất dữ liệu JDBC (SQL Server & H2 cho test)
+│   ├── service/                 # Nghiệp vụ (Check-in/out transaction, tính phí, phân quyền, ANPR giả lập)
+│   ├── ui/                      # Giao diện Swing hiện đại (Dashboard, SmartGate, Map, Passes, History, Admin)
+│   └── util/                    # Băm mật khẩu, QR Code (ZXing), Export CSV, định dạng dữ liệu
+└── test/java/vn/edu/parking/    # Unit test & Integration test (JUnit 5 + H2 In-Memory)
+```
+
+## Yêu cầu hệ thống & Cài đặt SQL Server
+
+- **JDK 17** trở lên (đã kiểm thử tốt trên JDK 17–26) và **Apache Maven 3.8+** (hoặc Maven đi kèm trong NetBeans/IntelliJ).
+- **Microsoft SQL Server 2022** bật **TCP/IP** cổng `1433` và chế độ **SQL Server and Windows Authentication mode**.
+
+Tạo database và tài khoản trong SSMS:
 
 ```sql
 CREATE DATABASE smart_parking;
@@ -30,30 +69,26 @@ ALTER ROLE db_owner ADD MEMBER parking_app;
 GO
 ```
 
-Hãy thay mật khẩu mẫu bằng mật khẩu riêng trước khi chạy. Dùng tài khoản này cho ứng dụng; không cần nhập câu lệnh SQL ở PowerShell. `pgAdmin 4` quản lý PostgreSQL, còn SQL Server có thể quản lý bằng SSMS.
+> Ứng dụng tự động tạo/nâng cấp các bảng (`spots`, `sessions`, `pricing_rules`, `monthly_passes`, `users`, `audit_logs`) và dữ liệu mẫu ngay lần chạy đầu tiên (tương thích an toàn cả với cơ sở dữ liệu phiên bản cũ).
 
-Ứng dụng tự tạo bảng `spots`, `sessions`, các chỉ mục và 20 vị trí mẫu (15 xe máy, 5 ô tô) ở lần chạy đầu.
+## Build, Kiểm thử và Chạy ứng dụng
 
-## 3. Build và chạy trong PowerShell
-
-Mở PowerShell mới sau khi cài Maven, rồi chạy:
+Trong PowerShell tại thư mục `D:\EDU\KNNN`:
 
 ```powershell
-cd D:\EDU\KNNN
+# (Tùy chọn) Đặt biến môi trường hoặc cấu hình trực tiếp trên giao diện khi mở app
 $env:PARKING_DB_URL = 'jdbc:sqlserver://localhost:1433;databaseName=smart_parking;encrypt=true;trustServerCertificate=true;'
 $env:PARKING_DB_USER = 'parking_app'
 $env:PARKING_DB_PASSWORD = 'YourStrongPassword_123!'
-mvn clean package
+
+# Build & chạy unit/integration tests
+mvn clean test package
+
+# Chạy file JAR hoàn chỉnh (kết nối SQL Server)
 java -jar target\smart-parking-1.0.0.jar
+
+# Hoặc chạy thử nhanh ở chế độ Demo Offline (CSDL H2 kèm dữ liệu mẫu, không cần cài SQL Server)
+java -jar target\smart-parking-1.0.0.jar --demo
 ```
 
-Biến môi trường chỉ áp dụng cho cửa sổ PowerShell hiện tại. Khi mở thành công, cửa sổ Swing có các tab Tổng quan, Xe đang gửi, Vị trí đỗ, Lịch sử & thống kê và Nhận xe.
-
-## Nghiệp vụ và cấu trúc dữ liệu
-
-- `spots` lưu mã chỗ, loại xe phù hợp và trạng thái trống/đang sử dụng.
-- `sessions` lưu biển số, loại xe, chỗ đỗ, giờ vào/ra, phí và trạng thái lượt gửi.
-- Nhận/trả xe dùng transaction JDBC. Khóa cập nhật trên SQL Server bảo vệ việc phân chỗ khi có thao tác đồng thời.
-- Giá mẫu: xe máy 5.000 đ/giờ, ô tô 20.000 đ/giờ; làm tròn lên từng giờ, tối thiểu một giờ. Có thể sửa trong `calculateFee` ở `ParkingApp.java`.
-
-Đây là ứng dụng quản lý bằng máy tính, chưa tích hợp cảm biến, camera, thanh toán điện tử hoặc đăng nhập/phân quyền.
+*(Nếu máy cài NetBeans và chưa thêm `mvn` vào `PATH`, có thể dùng trực tiếp `C:\Program Files\NetBeans-24\netbeans\java\maven\bin\mvn.cmd`.)*
