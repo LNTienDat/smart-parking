@@ -53,6 +53,7 @@ public class SmartGatePanel extends JPanel {
     private final JLabel paymentQrLabel = new JLabel("", SwingConstants.CENTER);
     private final JButton checkoutBtn = Theme.button("Xác nhận thanh toán & Mở Barie ra", Theme.SUCCESS);
     private Timer exitBarrierTimer;
+    private Timer plateLookupDebounceTimer;
 
     private ParkingSession selectedOutSession;
     private FeeBreakdown currentBreakdown;
@@ -134,10 +135,12 @@ public class SmartGatePanel extends JPanel {
         c.gridx = 1; c.weightx = 1;
         plateInField.setFont(new Font("Consolas", Font.BOLD, 17));
         plateInField.setToolTipText("Ví dụ: 59A1-12345 hoặc 51H-886.99");
+        plateLookupDebounceTimer = new Timer(220, e -> checkMonthlyPassHintAsync());
+        plateLookupDebounceTimer.setRepeats(false);
         plateInField.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent e) { checkMonthlyPassHint(); }
-            @Override public void removeUpdate(DocumentEvent e) { checkMonthlyPassHint(); }
-            @Override public void changedUpdate(DocumentEvent e) { checkMonthlyPassHint(); }
+            @Override public void insertUpdate(DocumentEvent e) { plateLookupDebounceTimer.restart(); }
+            @Override public void removeUpdate(DocumentEvent e) { plateLookupDebounceTimer.restart(); }
+            @Override public void changedUpdate(DocumentEvent e) { plateLookupDebounceTimer.restart(); }
         });
         form.add(plateInField, c);
 
@@ -195,7 +198,7 @@ public class SmartGatePanel extends JPanel {
         JPanel searchRow = new JPanel(new BorderLayout(8, 0));
         searchRow.setOpaque(false);
         exitSearchField.setFont(Theme.FONT_BODY);
-        exitSearchField.setToolTipText("Nhập biển số, mã vé SP-... hoặc mã vị trí M01");
+        exitSearchField.setToolTipText("Nhập biển số, mã vé SP-..., mã vị trí M01 hoặc quét chuỗi QR vé xe");
         exitSearchField.addActionListener(e -> lookupForCheckout());
         JButton findBtn = Theme.button("Tìm xe", Theme.PRIMARY);
         findBtn.addActionListener(e -> lookupForCheckout());
@@ -357,25 +360,38 @@ public class SmartGatePanel extends JPanel {
         }
     }
 
-    private void checkMonthlyPassHint() {
+    private void checkMonthlyPassHintAsync() {
         String plate = FormatUtil.normalizePlate(plateInField.getText());
         if (!FormatUtil.isValidPlate(plate)) {
             monthlyBadge.setText("Kiểm tra vé tháng tự động khi nhập biển số.");
             monthlyBadge.setForeground(Theme.TEXT_MUTED);
             return;
         }
-        try {
-            MonthlyPass pass = parkingService.findActivePassForPlate(plate);
-            if (pass != null) {
-                String spotText = pass.getAssignedSpotCode() != null ? (" | Ô cố định: " + pass.getAssignedSpotCode()) : "";
-                monthlyBadge.setText("✓ Khách VÉ THÁNG (" + pass.getOwnerName() + ") - HSD: " + FormatUtil.date(pass.getEndDate()) + spotText);
-                monthlyBadge.setForeground(Theme.SUCCESS);
-            } else {
-                monthlyBadge.setText("Khách vãng lai (Tính phí theo lượt giờ)");
-                monthlyBadge.setForeground(Theme.PRIMARY);
+        new SwingWorker<MonthlyPass, Void>() {
+            @Override
+            protected MonthlyPass doInBackground() throws Exception {
+                return parkingService.findActivePassForPlate(plate);
             }
-        } catch (Exception ignored) {
-        }
+
+            @Override
+            protected void done() {
+                if (!plate.equals(FormatUtil.normalizePlate(plateInField.getText()))) {
+                    return;
+                }
+                try {
+                    MonthlyPass pass = get();
+                    if (pass != null) {
+                        String spotText = pass.getAssignedSpotCode() != null ? (" | Ô cố định: " + pass.getAssignedSpotCode()) : "";
+                        monthlyBadge.setText("✓ Khách VÉ THÁNG (" + pass.getOwnerName() + ") - HSD: " + FormatUtil.date(pass.getEndDate()) + spotText);
+                        monthlyBadge.setForeground(Theme.SUCCESS);
+                    } else {
+                        monthlyBadge.setText("Khách vãng lai (Tính phí theo lượt giờ)");
+                        monthlyBadge.setForeground(Theme.PRIMARY);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }.execute();
     }
 
     private void performCheckIn() {
@@ -437,9 +453,14 @@ public class SmartGatePanel extends JPanel {
                     + "</html>");
             outFeeLabel.setText(FormatUtil.money(currentBreakdown.finalFee()));
             if (currentBreakdown.monthlyPassApplied()) {
-                paymentMethodCombo.setSelectedItem("Tiền mặt");
+                paymentMethodCombo.setModel(new DefaultComboBoxModel<>(new String[]{"Vé tháng (Miễn phí)"}));
                 paymentMethodCombo.setEnabled(false);
             } else {
+                String prevMethod = (String) paymentMethodCombo.getSelectedItem();
+                paymentMethodCombo.setModel(new DefaultComboBoxModel<>(new String[]{"Tiền mặt", "Chuyển khoản QR"}));
+                if ("Chuyển khoản QR".equals(prevMethod)) {
+                    paymentMethodCombo.setSelectedItem("Chuyển khoản QR");
+                }
                 paymentMethodCombo.setEnabled(true);
             }
             checkoutBtn.setEnabled(true);

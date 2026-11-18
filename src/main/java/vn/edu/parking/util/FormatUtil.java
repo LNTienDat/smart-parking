@@ -60,4 +60,42 @@ public final class FormatUtil {
         }
         return Math.max(1, remMins) + " phút";
     }
+
+    /**
+     * Trích xuất từ khóa tra cứu từ chuỗi nhập tay hoặc chuỗi quét trực tiếp từ mã QR vé xe.
+     */
+    public static String extractLookupKey(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = raw.trim();
+        if (trimmed.toUpperCase(Locale.ROOT).startsWith("SMARTPARKING|")
+                || trimmed.toUpperCase(Locale.ROOT).startsWith("RECEIPT|")) {
+            for (String part : trimmed.split("\\|")) {
+                String up = part.trim().toUpperCase(Locale.ROOT);
+                if (up.startsWith("TICKET=")) {
+                    return up.substring("TICKET=".length()).trim();
+                }
+            }
+            for (String part : trimmed.split("\\|")) {
+                String up = part.trim().toUpperCase(Locale.ROOT);
+                if (up.startsWith("PLATE=")) {
+                    return up.substring("PLATE=".length()).trim();
+                }
+            }
+        }
+        return trimmed.toUpperCase(Locale.ROOT);
+    }
+
+    public static LocalDate parseDate(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String t = text.trim();
+        try {
+            return LocalDate.parse(t, DATE_FMT);
+        } catch (Exception ignored) {
+            return LocalDate.parse(t);
+        }
+    }
 }

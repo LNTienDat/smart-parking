@@ -14,6 +14,7 @@ import vn.edu.parking.service.ParkingService;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
@@ -43,6 +44,7 @@ public class MainFrame extends JFrame {
 
     private final JLabel clockLabel = new JLabel();
     private final JLabel quickAvailBadge = new JLabel("Sẵn sàng: —");
+    private final JLabel overstayAlertBadge = new JLabel();
     private final Timer clockTimer;
     private final Timer autoRefreshTimer;
 
@@ -70,6 +72,7 @@ public class MainFrame extends JFrame {
         setSize(1340, 820);
         setMinimumSize(new Dimension(1120, 680));
         setLocationRelativeTo(null);
+        Theme.applyAppIcon(this);
         setLayout(new BorderLayout());
 
         dashboardPanel = new DashboardPanel(this::refreshAll);
@@ -171,8 +174,10 @@ public class MainFrame extends JFrame {
         JLabel userInfo = new JLabel("<html><b style='color:white'>" + fullName + "</b><br>"
                 + "<span style='color:#94a3b8;font-size:11px'>" + roleText + "</span></html>");
 
-        JPanel btns = new JPanel(new GridLayout(2, 1, 0, 6));
+        JPanel btns = new JPanel(new GridLayout(3, 1, 0, 6));
         btns.setOpaque(false);
+        JButton changePwBtn = Theme.button("Đổi mật khẩu", new Color(51, 65, 85));
+        changePwBtn.addActionListener(e -> openChangePasswordDialog());
         JButton dbBtn = Theme.button("Cấu hình SQL Server", new Color(51, 65, 85));
         dbBtn.addActionListener(e -> {
             DbConfigDialog dlg = new DbConfigDialog(this, factory);
@@ -183,6 +188,7 @@ public class MainFrame extends JFrame {
         });
         JButton logoutBtn = Theme.button("Đăng xuất", new Color(185, 28, 28));
         logoutBtn.addActionListener(e -> logout());
+        btns.add(changePwBtn);
         btns.add(dbBtn);
         btns.add(logoutBtn);
 
@@ -225,10 +231,22 @@ public class MainFrame extends JFrame {
         quickAvailBadge.setBackground(Theme.SUCCESS_SOFT);
         quickAvailBadge.setBorder(new EmptyBorder(5, 12, 5, 12));
 
+        overstayAlertBadge.setFont(Theme.FONT_BOLD);
+        overstayAlertBadge.setForeground(Theme.WARNING);
+        overstayAlertBadge.setOpaque(true);
+        overstayAlertBadge.setBackground(Theme.WARNING_SOFT);
+        overstayAlertBadge.setBorder(new EmptyBorder(5, 12, 5, 12));
+        overstayAlertBadge.setVisible(false);
+
+        JPanel leftBadges = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        leftBadges.setOpaque(false);
+        leftBadges.add(quickAvailBadge);
+        leftBadges.add(overstayAlertBadge);
+
         clockLabel.setFont(Theme.FONT_BOLD);
         clockLabel.setForeground(Theme.TEXT_MUTED);
 
-        bar.add(quickAvailBadge, BorderLayout.WEST);
+        bar.add(leftBadges, BorderLayout.WEST);
         bar.add(clockLabel, BorderLayout.EAST);
         return bar;
     }
@@ -291,6 +309,17 @@ public class MainFrame extends JFrame {
 
                     quickAvailBadge.setText("Chỗ trống: " + snap.stats.getAvailableSpots() + " / " + snap.stats.getTotalSpots()
                             + "   •   Xe đang gửi: " + snap.stats.getParkedCount());
+
+                    LocalDateTime now = LocalDateTime.now();
+                    long overstay = snap.parked.stream()
+                            .filter(s -> s.getCheckin() != null && Duration.between(s.getCheckin(), now).toHours() >= 24)
+                            .count();
+                    if (overstay > 0) {
+                        overstayAlertBadge.setText("Cảnh báo: " + overstay + " xe gửi quá 24 giờ");
+                        overstayAlertBadge.setVisible(true);
+                    } else {
+                        overstayAlertBadge.setVisible(false);
+                    }
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
                     Theme.showError(MainFrame.this, "Lỗi tải dữ liệu từ SQL Server: " + cause.getMessage());
@@ -298,6 +327,35 @@ public class MainFrame extends JFrame {
             }
         };
         worker.execute();
+    }
+
+    private void openChangePasswordDialog() {
+        JPasswordField oldF = new JPasswordField(16);
+        JPasswordField newF = new JPasswordField(16);
+        JPasswordField confirmF = new JPasswordField(16);
+        JPanel p = new JPanel(new GridLayout(3, 2, 8, 8));
+        p.add(new JLabel("Mật khẩu hiện tại:"));
+        p.add(oldF);
+        p.add(new JLabel("Mật khẩu mới:"));
+        p.add(newF);
+        p.add(new JLabel("Nhập lại mật khẩu mới:"));
+        p.add(confirmF);
+
+        if (JOptionPane.showConfirmDialog(this, p, "Đổi mật khẩu cá nhân",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            String newPw = new String(newF.getPassword());
+            String confirmPw = new String(confirmF.getPassword());
+            if (!newPw.equals(confirmPw)) {
+                Theme.showError(this, "Mật khẩu nhập lại không khớp.");
+                return;
+            }
+            try {
+                authService.changeOwnPassword(new String(oldF.getPassword()), newPw);
+                Theme.showInfo(this, "Đã đổi mật khẩu thành công!");
+            } catch (Exception ex) {
+                Theme.showError(this, ex.getMessage());
+            }
+        }
     }
 
     private void logout() {

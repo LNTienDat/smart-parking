@@ -318,6 +318,37 @@ public class ParkingService {
         auditLogDao.log(operator, "UPDATE_SPOT", "Đổi trạng thái ô " + code + " -> " + newStatus.getLabel());
     }
 
+    public void updateSpotDetails(int spotId, String code, String zone, VehicleType type, String operator) throws SQLException {
+        if (zone == null || zone.isBlank()) {
+            zone = type.getDefaultZone();
+        }
+        spotDao.updateSpotDetails(spotId, zone, type);
+        auditLogDao.log(operator, "EDIT_SPOT", "Cập nhật ô " + code + " -> " + zone.trim() + " (" + type.getLabel() + ")");
+    }
+
+    public void toggleMonthlyPassActive(MonthlyPass pass, boolean nextActive, String operator) throws SQLException {
+        monthlyPassDao.setActive(pass.getId(), nextActive);
+        if (pass.getAssignedSpotId() != null) {
+            try (Connection c = factory.getConnection()) {
+                ParkingSpot spot = spotDao.findById(pass.getAssignedSpotId());
+                if (spot != null && !spot.isOccupied()) {
+                    if (nextActive && pass.getEndDate() != null && !pass.getEndDate().isBefore(LocalDate.now())) {
+                        if (spot.getStatus() == SpotStatus.AVAILABLE) {
+                            spotDao.updateSpotStatus(spot.getId(), SpotStatus.RESERVED);
+                        }
+                    } else if (!nextActive) {
+                        boolean stillReserved = monthlyPassDao.hasActivePassAssignedToSpot(c, spot.getId(), LocalDate.now());
+                        if (!stillReserved && spot.getStatus() == SpotStatus.RESERVED) {
+                            spotDao.updateSpotStatus(spot.getId(), SpotStatus.AVAILABLE);
+                        }
+                    }
+                }
+            }
+        }
+        auditLogDao.log(operator, nextActive ? "ACTIVATE_PASS" : "LOCK_PASS",
+                (nextActive ? "Mở khóa" : "Khóa") + " vé tháng xe " + pass.getPlate());
+    }
+
     public void deleteSpot(int spotId, String code, String operator) throws SQLException {
         spotDao.deleteSpot(spotId);
         auditLogDao.log(operator, "DELETE_SPOT", "Xóa vị trí " + code);

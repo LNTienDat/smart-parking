@@ -5,6 +5,7 @@ import vn.edu.parking.model.DashboardStats;
 import vn.edu.parking.model.ParkingSession;
 import vn.edu.parking.model.SpotStatus;
 import vn.edu.parking.model.VehicleType;
+import vn.edu.parking.util.FormatUtil;
 
 import java.sql.Connection;
 import java.sql.Date;
@@ -98,14 +99,14 @@ public class SessionDao {
         if (keyword == null || keyword.isBlank()) {
             return null;
         }
-        String k = keyword.trim().toUpperCase();
+        String k = FormatUtil.extractLookupKey(keyword);
         String sql = """
                 SELECT x.id, x.ticket_code, x.plate, x.type, x.spot_id, p.code AS spot_code, p.zone,
                        x.checkin, x.checkout, x.fee, x.status, x.is_monthly_pass, x.payment_method,
                        x.operator_in, x.operator_out, x.note
                 FROM sessions x
                 JOIN spots p ON p.id = x.spot_id
-                WHERE x.status = 'PARKED' AND (UPPER(x.plate) = ? OR UPPER(x.ticket_code) = ? OR UPPER(p.code) = ?)
+                WHERE x.status = 'PARKED' AND (UPPER(x.plate) = ? OR UPPER(COALESCE(x.ticket_code, '')) = ? OR UPPER(p.code) = ?)
                 """;
         try (Connection c = factory.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {

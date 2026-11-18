@@ -94,4 +94,20 @@ public class AuthService {
         userDao.updatePassword(userId, PasswordUtil.hash(newPassword));
         auditLogDao.log(getCurrentUsername(), "RESET_PASSWORD", "Đặt lại mật khẩu cho tài khoản " + targetUsername);
     }
+
+    public void changeOwnPassword(String oldPassword, String newPassword) throws SQLException {
+        if (currentUser == null) {
+            throw new IllegalStateException("Bạn chưa đăng nhập.");
+        }
+        if (oldPassword == null || !PasswordUtil.verify(oldPassword, currentUser.getPasswordHash())) {
+            throw new IllegalArgumentException("Mật khẩu hiện tại không đúng.");
+        }
+        if (newPassword == null || newPassword.length() < 4) {
+            throw new IllegalArgumentException("Mật khẩu mới phải có ít nhất 4 ký tự.");
+        }
+        String newHash = PasswordUtil.hash(newPassword);
+        userDao.updatePassword(currentUser.getId(), newHash);
+        currentUser.setPasswordHash(newHash);
+        auditLogDao.log(currentUser.getUsername(), "CHANGE_PASSWORD", "Người dùng tự đổi mật khẩu cá nhân");
+    }
 }

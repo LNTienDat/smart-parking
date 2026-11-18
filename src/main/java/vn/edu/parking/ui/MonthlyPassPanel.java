@@ -215,7 +215,7 @@ public class MonthlyPassPanel extends JPanel {
         }
         boolean next = !pass.isActive();
         try {
-            monthlyPassDao.setActive(pass.getId(), next);
+            parkingService.toggleMonthlyPassActive(pass, next, authService.getCurrentUsername());
             Theme.showInfo(this, (next ? "Đã mở khóa" : "Đã khóa") + " vé tháng của xe " + pass.getPlate() + ".");
             onDataChanged.run();
         } catch (Exception ex) {

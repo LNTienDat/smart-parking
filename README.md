@@ -84,10 +84,12 @@ $env:PARKING_DB_PASSWORD = 'YourStrongPassword_123!'
 # Build & chạy unit/integration tests
 mvn clean test package
 
-# Chạy file JAR hoàn chỉnh (kết nối SQL Server)
-java -jar target\smart-parking-1.0.0.jar
+# Hoặc nhấp đúp trực tiếp file chạy nhanh trên Windows:
+#   run-app.bat   (Chạy chế độ kết nối SQL Server / Cấu hình DB)
+#   run-demo.bat  (Chạy ngay chế độ Demo Offline H2)
 
-# Hoặc chạy thử nhanh ở chế độ Demo Offline (CSDL H2 kèm dữ liệu mẫu, không cần cài SQL Server)
+# Hoặc chạy bằng lệnh:
+java -jar target\smart-parking-1.0.0.jar
 java -jar target\smart-parking-1.0.0.jar --demo
 ```
 

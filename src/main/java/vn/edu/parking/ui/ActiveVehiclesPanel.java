@@ -11,6 +11,9 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +33,7 @@ public class ActiveVehiclesPanel extends JPanel {
             "ID", "Mã vé", "Biển số", "Loại xe", "Vị trí", "Giờ vào", "Thời gian gửi", "Hình thức", "Phí tạm tính", "NV nhận"
     );
     private final JTable table = new JTable(model);
+    private final JLabel summaryLabel = new JLabel("Đang tải...");
     private List<ParkingSession> allSessions = List.of();
     private List<ParkingSession> displayedSessions = new ArrayList<>();
     private Map<VehicleType, PricingRule> pricingRules = Map.of();
@@ -66,9 +70,23 @@ public class ActiveVehiclesPanel extends JPanel {
         add(top, BorderLayout.NORTH);
 
         Theme.styleTable(table);
+        table.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2 && table.getSelectedRow() >= 0) {
+                    checkoutSelected();
+                }
+            }
+        });
         JPanel tableCard = Theme.cardPanel();
         tableCard.setLayout(new BorderLayout(0, 12));
         tableCard.add(new JScrollPane(table), BorderLayout.CENTER);
+
+        JPanel bottomBar = new JPanel(new BorderLayout());
+        bottomBar.setOpaque(false);
+        summaryLabel.setFont(Theme.FONT_BOLD);
+        summaryLabel.setForeground(Theme.TEXT_MUTED);
+        bottomBar.add(summaryLabel, BorderLayout.WEST);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actions.setOpaque(false);
@@ -78,7 +96,8 @@ public class ActiveVehiclesPanel extends JPanel {
         checkoutBtn.addActionListener(e -> checkoutSelected());
         actions.add(ticketBtn);
         actions.add(checkoutBtn);
-        tableCard.add(actions, BorderLayout.SOUTH);
+        bottomBar.add(actions, BorderLayout.EAST);
+        tableCard.add(bottomBar, BorderLayout.SOUTH);
 
         add(tableCard, BorderLayout.CENTER);
     }
@@ -96,6 +115,7 @@ public class ActiveVehiclesPanel extends JPanel {
         model.setRowCount(0);
         displayedSessions = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
+        int overstayCount = 0;
 
         for (ParkingSession s : allSessions) {
             if (typeSel != null && !"Tất cả loại xe".equals(typeSel) && !s.getVehicleType().getLabel().equals(typeSel)) {
@@ -115,6 +135,11 @@ public class ActiveVehiclesPanel extends JPanel {
                 FeeBreakdown fb = pricingService.calculate(s.getCheckin(), now, rule, s.isMonthlyPass());
                 estFee = FormatUtil.money(fb.finalFee());
             }
+            boolean overstay = s.getCheckin() != null && Duration.between(s.getCheckin(), now).toHours() >= 24;
+            if (overstay) {
+                overstayCount++;
+            }
+            String durText = FormatUtil.duration(s.getCheckin(), now) + (overstay ? " [Quá 24h]" : "");
             displayedSessions.add(s);
             model.addRow(new Object[]{
                     s.getId(),
@@ -123,12 +148,15 @@ public class ActiveVehiclesPanel extends JPanel {
                     s.getVehicleType().getLabel(),
                     s.getSpotCode(),
                     FormatUtil.dateTime(s.getCheckin()),
-                    FormatUtil.duration(s.getCheckin(), now),
+                    durText,
                     s.isMonthlyPass() ? "Vé tháng" : "Vé lượt",
                     estFee,
                     s.getOperatorIn() != null ? s.getOperatorIn() : "—"
             });
         }
+        summaryLabel.setText("Hiển thị: " + displayedSessions.size() + " xe"
+                + (overstayCount > 0 ? ("  •  Cảnh báo gửi quá 24h: " + overstayCount + " xe") : "  •  Nhấp đúp vào dòng để lấy xe nhanh"));
+        summaryLabel.setForeground(overstayCount > 0 ? Theme.WARNING : Theme.TEXT_MUTED);
     }
 
     private ParkingSession getSelectedSession() {

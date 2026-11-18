@@ -160,6 +160,20 @@ public class SpotDao {
         }
     }
 
+    public void updateSpotDetails(int spotId, String zone, VehicleType type) throws SQLException {
+        String sql = "UPDATE spots SET zone = ?, type = ? WHERE id = ? AND occupied = ?";
+        try (Connection c = factory.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, zone.trim());
+            ps.setString(2, type.getLabel());
+            ps.setInt(3, spotId);
+            ps.setBoolean(4, false);
+            if (ps.executeUpdate() == 0) {
+                throw new IllegalStateException("Vị trí đang có xe đỗ, không thể chỉnh sửa khu vực hoặc loại xe.");
+            }
+        }
+    }
+
     public void deleteSpot(int spotId) throws SQLException {
         try (Connection c = factory.getConnection()) {
             try (PreparedStatement chk = c.prepareStatement("SELECT COUNT(*) FROM sessions WHERE spot_id = ?")) {

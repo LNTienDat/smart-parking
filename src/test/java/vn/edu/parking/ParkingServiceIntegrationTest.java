@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import vn.edu.parking.config.ConnectionFactory;
 import vn.edu.parking.config.DatabaseConfig;
 import vn.edu.parking.config.DatabaseInitializer;
+import vn.edu.parking.config.DemoDataSeeder;
 import vn.edu.parking.dao.AuditLogDao;
 import vn.edu.parking.dao.MonthlyPassDao;
 import vn.edu.parking.dao.PricingDao;
@@ -13,6 +14,7 @@ import vn.edu.parking.dao.SessionDao;
 import vn.edu.parking.dao.SpotDao;
 import vn.edu.parking.dao.UserDao;
 import vn.edu.parking.model.DashboardStats;
+import vn.edu.parking.model.MonthlyPass;
 import vn.edu.parking.model.ParkingSession;
 import vn.edu.parking.model.ParkingSpot;
 import vn.edu.parking.model.SpotStatus;
@@ -23,6 +25,7 @@ import vn.edu.parking.service.AuthService;
 import vn.edu.parking.service.ParkingService;
 import vn.edu.parking.service.PricingService;
 import vn.edu.parking.util.CsvExportUtil;
+import vn.edu.parking.util.FormatUtil;
 import vn.edu.parking.util.QrCodeUtil;
 
 import java.awt.image.BufferedImage;
@@ -161,5 +164,50 @@ class ParkingServiceIntegrationTest {
         CsvExportUtil.exportSessions(history, csvFile.toFile());
         String csvText = Files.readString(csvFile);
         assertTrue(csvText.contains("59A1-999.88"));
+    }
+
+    @Test
+    void supportsQrPayloadLookupPassLockSyncPasswordChangeAndDemoSeed() throws Exception {
+        authService.login("nhanvien", "123456");
+
+        // Đổi mật khẩu cá nhân
+        assertThrows(IllegalArgumentException.class, () -> authService.changeOwnPassword("sai_mk", "newpass"));
+        authService.changeOwnPassword("123456", "newpass123");
+        authService.logout();
+        assertEquals("nhanvien", authService.login("nhanvien", "newpass123").getUsername());
+
+        // Tra cứu xe đang gửi trực tiếp từ chuỗi QR vé xe
+        ParkingService.CheckInResult in = parkingService.checkIn("59A1-777.88", VehicleType.MOTORBIKE, null, "nhanvien", "");
+        String qrScanned = "SMARTPARKING|TICKET=" + in.session().getTicketCode() + "|PLATE=59A1-777.88|SPOT=M01";
+        assertEquals(in.session().getTicketCode(), FormatUtil.extractLookupKey(qrScanned));
+        ParkingSession found = parkingService.findActiveByPlateOrTicket(qrScanned);
+        assertNotNull(found);
+        assertEquals(in.session().getId(), found.getId());
+
+        // Khóa vé tháng phải trả lại ô đặt trước về AVAILABLE, mở khóa đặt lại RESERVED
+        ParkingSpot spot = parkingService.getAllSpots().stream().filter(s -> s.getCode().equals("O02")).findFirst().orElseThrow();
+        parkingService.registerMonthlyPass("51H-222.33", VehicleType.CAR, "Lê Thị B", "0909888777", LocalDate.now(), 1, spot.getId(), "admin");
+        assertEquals(SpotStatus.RESERVED, spotDao.findById(spot.getId()).getStatus());
+
+        MonthlyPass pass = monthlyPassDao.findAll("51H-222.33").get(0);
+        parkingService.toggleMonthlyPassActive(pass, false, "admin");
+        assertEquals(SpotStatus.AVAILABLE, spotDao.findById(spot.getId()).getStatus());
+
+        parkingService.toggleMonthlyPassActive(pass, true, "admin");
+        assertEquals(SpotStatus.RESERVED, spotDao.findById(spot.getId()).getStatus());
+
+        // DemoDataSeeder không làm lỗi DB và sinh thêm dữ liệu mẫu khi DB chưa có dữ liệu demo
+        parkingService.checkOut(in.session().getId(), "Tiền mặt", "nhanvien");
+        parkingService.updateSpotDetails(spot.getId(), spot.getCode(), "Khu VIP - Ô tô", VehicleType.CAR, "admin");
+        assertEquals("Khu VIP - Ô tô", spotDao.findById(spot.getId()).getZone());
+    }
+
+    @Test
+    void demoSeederPopulatesRealisticDataOnEmptyH2() throws Exception {
+        DemoDataSeeder.seed(factory);
+        DashboardStats stats = parkingService.getDashboardStats();
+        assertTrue(stats.getParkedCount() >= 5);
+        assertTrue(stats.getActiveMonthlyPasses() >= 2);
+        assertTrue(stats.getMonthRevenue() > 0);
     }
 }

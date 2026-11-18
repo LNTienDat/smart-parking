@@ -13,7 +13,10 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -85,7 +88,7 @@ public class ParkingMapPanel extends JPanel {
         northWrap.add(legend, BorderLayout.SOUTH);
         add(northWrap, BorderLayout.NORTH);
 
-        gridContainer.setLayout(new GridLayout(0, 5, 12, 12));
+        gridContainer.setLayout(new BoxLayout(gridContainer, BoxLayout.Y_AXIS));
         gridContainer.setBackground(Theme.BG_APP);
         JPanel wrap = new JPanel(new BorderLayout());
         wrap.setBackground(Theme.BG_APP);
@@ -94,6 +97,7 @@ public class ParkingMapPanel extends JPanel {
         JScrollPane scroll = new JScrollPane(wrap);
         scroll.setBorder(null);
         scroll.getVerticalScrollBar().setUnitIncrement(16);
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         add(scroll, BorderLayout.CENTER);
     }
 
@@ -114,6 +118,7 @@ public class ParkingMapPanel extends JPanel {
         String zSel = (String) zoneFilter.getSelectedItem();
         String sSel = (String) statusFilter.getSelectedItem();
 
+        Map<String, List<ParkingSpot>> grouped = new LinkedHashMap<>();
         for (ParkingSpot spot : allSpots) {
             if (zSel != null && !"Tất cả khu vực".equals(zSel) && !zSel.equals(spot.getZone())) {
                 continue;
@@ -121,7 +126,44 @@ public class ParkingMapPanel extends JPanel {
             if (sSel != null && !"Tất cả trạng thái".equals(sSel) && !sSel.equals(spot.getStatus().getLabel())) {
                 continue;
             }
-            gridContainer.add(createSpotCard(spot));
+            grouped.computeIfAbsent(spot.getZone(), k -> new ArrayList<>()).add(spot);
+        }
+
+        if (grouped.isEmpty()) {
+            JLabel emptyLbl = new JLabel("Không có vị trí nào khớp bộ lọc hiện tại.");
+            emptyLbl.setFont(Theme.FONT_SUBTITLE);
+            emptyLbl.setForeground(Theme.TEXT_MUTED);
+            emptyLbl.setBorder(new EmptyBorder(24, 8, 24, 8));
+            gridContainer.add(emptyLbl);
+        } else {
+            for (Map.Entry<String, List<ParkingSpot>> entry : grouped.entrySet()) {
+                JPanel section = Theme.cardPanel();
+                section.setLayout(new BorderLayout(0, 10));
+                section.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+                long availCount = entry.getValue().stream().filter(s -> s.getStatus() == SpotStatus.AVAILABLE).count();
+                JPanel secHeader = new JPanel(new BorderLayout());
+                secHeader.setOpaque(false);
+                JLabel zTitle = new JLabel(entry.getKey());
+                zTitle.setFont(Theme.FONT_SUBTITLE);
+                zTitle.setForeground(Theme.TEXT_PRIMARY);
+                JLabel zStats = new JLabel("Còn trống: " + availCount + " / " + entry.getValue().size() + " ô");
+                zStats.setFont(Theme.FONT_BOLD);
+                zStats.setForeground(availCount > 0 ? Theme.SUCCESS : Theme.DANGER);
+                secHeader.add(zTitle, BorderLayout.WEST);
+                secHeader.add(zStats, BorderLayout.EAST);
+
+                JPanel cardsPane = new JPanel(new Theme.WrapLayout(FlowLayout.LEFT, 10, 10));
+                cardsPane.setOpaque(false);
+                for (ParkingSpot spot : entry.getValue()) {
+                    cardsPane.add(createSpotCard(spot));
+                }
+
+                section.add(secHeader, BorderLayout.NORTH);
+                section.add(cardsPane, BorderLayout.CENTER);
+                gridContainer.add(section);
+                gridContainer.add(Box.createVerticalStrut(14));
+            }
         }
         gridContainer.revalidate();
         gridContainer.repaint();
@@ -212,7 +254,7 @@ public class ParkingMapPanel extends JPanel {
 
         if (spot.getStatus() == SpotStatus.AVAILABLE || spot.getStatus() == SpotStatus.RESERVED) {
             if (authService.isAdmin()) {
-                String[] opts = {"Nhận xe vào ô này", "Chuyển Bảo trì", "Xóa vị trí", "Đóng"};
+                String[] opts = {"Nhận xe vào ô này", "Sửa khu vực / loại xe", "Chuyển Bảo trì", "Xóa vị trí", "Đóng"};
                 int ch = JOptionPane.showOptionDialog(this,
                         "Vị trí: " + spot.getCode() + " (" + spot.getZone() + " - " + spot.getVehicleType().getLabel() + ")\n"
                                 + "Trạng thái: " + spot.getStatus().getLabel(),
@@ -221,8 +263,10 @@ public class ParkingMapPanel extends JPanel {
                 if (ch == 0) {
                     onQuickCheckInSpot.accept(spot);
                 } else if (ch == 1) {
-                    updateStatus(spot, SpotStatus.MAINTENANCE);
+                    openEditSpotDialog(spot);
                 } else if (ch == 2) {
+                    updateStatus(spot, SpotStatus.MAINTENANCE);
+                } else if (ch == 3) {
                     deleteSpot(spot);
                 }
             } else {
@@ -246,6 +290,36 @@ public class ParkingMapPanel extends JPanel {
                 }
             } else {
                 Theme.showInfo(this, "Vị trí " + spot.getCode() + " đang được bảo trì.");
+            }
+        }
+    }
+
+    private void openEditSpotDialog(ParkingSpot spot) {
+        JComboBox<VehicleType> typeCombo = new JComboBox<>(VehicleType.values());
+        typeCombo.setSelectedItem(spot.getVehicleType());
+        JTextField zoneField = new JTextField(spot.getZone(), 18);
+
+        JPanel p = new JPanel(new GridLayout(3, 2, 8, 8));
+        p.add(new JLabel("Mã vị trí:"));
+        p.add(new JLabel(spot.getCode()));
+        p.add(new JLabel("Loại xe phù hợp:"));
+        p.add(typeCombo);
+        p.add(new JLabel("Khu vực:"));
+        p.add(zoneField);
+
+        if (JOptionPane.showConfirmDialog(this, p, "Cập nhật vị trí " + spot.getCode(),
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            try {
+                parkingService.updateSpotDetails(
+                        spot.getId(),
+                        spot.getCode(),
+                        zoneField.getText(),
+                        (VehicleType) typeCombo.getSelectedItem(),
+                        authService.getCurrentUsername()
+                );
+                onDataChanged.run();
+            } catch (Exception ex) {
+                Theme.showError(this, ex.getMessage());
             }
         }
     }

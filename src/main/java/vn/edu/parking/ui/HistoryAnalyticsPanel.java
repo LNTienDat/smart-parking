@@ -21,7 +21,10 @@ import java.util.List;
 public class HistoryAnalyticsPanel extends JPanel {
     private final ParkingService parkingService;
 
-    private final JComboBox<String> rangePreset = new JComboBox<>(new String[]{"Hôm nay", "7 ngày gần nhất", "Tháng này", "Tất cả"});
+    private final JComboBox<String> rangePreset = new JComboBox<>(new String[]{"Hôm nay", "7 ngày gần nhất", "Tháng này", "Tất cả", "Tùy chọn ngày"});
+    private final JTextField fromDateField = new JTextField(FormatUtil.date(LocalDate.now().withDayOfMonth(1)), 9);
+    private final JTextField toDateField = new JTextField(FormatUtil.date(LocalDate.now()), 9);
+    private final JPanel customDateWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
     private final JComboBox<String> typeFilter = new JComboBox<>(new String[]{"Tất cả loại xe", "Xe máy", "Ô tô", "Xe điện"});
     private final JComboBox<String> statusFilter = new JComboBox<>(new String[]{"Tất cả trạng thái", "Đang gửi", "Đã lấy"});
     private final JTextField keywordField = new JTextField(14);
@@ -48,7 +51,21 @@ public class HistoryAnalyticsPanel extends JPanel {
         JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
         filters.setOpaque(false);
         rangePreset.setSelectedIndex(2); // Mặc định "Tháng này"
-        rangePreset.addActionListener(e -> reload());
+        customDateWrap.setOpaque(false);
+        customDateWrap.add(new JLabel("Từ:"));
+        customDateWrap.add(fromDateField);
+        customDateWrap.add(new JLabel("Đến:"));
+        customDateWrap.add(toDateField);
+        customDateWrap.setVisible(false);
+
+        rangePreset.addActionListener(e -> {
+            boolean custom = "Tùy chọn ngày".equals(rangePreset.getSelectedItem());
+            customDateWrap.setVisible(custom);
+            filters.revalidate();
+            if (!custom) {
+                reload();
+            }
+        });
         typeFilter.addActionListener(e -> reload());
         statusFilter.addActionListener(e -> reload());
         keywordField.addActionListener(e -> reload());
@@ -59,6 +76,7 @@ public class HistoryAnalyticsPanel extends JPanel {
 
         filters.add(new JLabel("Thời gian:"));
         filters.add(rangePreset);
+        filters.add(customDateWrap);
         filters.add(new JLabel("Loại xe:"));
         filters.add(typeFilter);
         filters.add(new JLabel("Trạng thái:"));
@@ -91,13 +109,24 @@ public class HistoryAnalyticsPanel extends JPanel {
     public void reload() {
         try {
             LocalDate today = LocalDate.now();
-            LocalDate from = switch ((String) rangePreset.getSelectedItem()) {
-                case "Hôm nay" -> today;
-                case "7 ngày gần nhất" -> today.minusDays(6);
-                case "Tháng này" -> today.withDayOfMonth(1);
-                default -> null;
-            };
-            LocalDate to = from != null ? today : null;
+            LocalDate from;
+            LocalDate to;
+            String preset = (String) rangePreset.getSelectedItem();
+            if ("Tùy chọn ngày".equals(preset)) {
+                from = FormatUtil.parseDate(fromDateField.getText());
+                to = FormatUtil.parseDate(toDateField.getText());
+                if (from != null && to != null && to.isBefore(from)) {
+                    throw new IllegalArgumentException("Ngày kết thúc không được nhỏ hơn ngày bắt đầu.");
+                }
+            } else {
+                from = switch (preset) {
+                    case "Hôm nay" -> today;
+                    case "7 ngày gần nhất" -> today.minusDays(6);
+                    case "Tháng này" -> today.withDayOfMonth(1);
+                    default -> null;
+                };
+                to = from != null ? today : null;
+            }
 
             String typeStr = (String) typeFilter.getSelectedItem();
             VehicleType vt = (typeStr != null && !"Tất cả loại xe".equals(typeStr))
@@ -113,6 +142,8 @@ public class HistoryAnalyticsPanel extends JPanel {
             int parkedCnt = 0;
             int completedCnt = 0;
             long totalRevenue = 0;
+            long cashRevenue = 0;
+            long qrRevenue = 0;
 
             for (ParkingSession s : currentRows) {
                 if (s.isParked()) {
@@ -120,6 +151,11 @@ public class HistoryAnalyticsPanel extends JPanel {
                 } else {
                     completedCnt++;
                     totalRevenue += s.getFee();
+                    if ("Chuyển khoản QR".equalsIgnoreCase(s.getPaymentMethod())) {
+                        qrRevenue += s.getFee();
+                    } else {
+                        cashRevenue += s.getFee();
+                    }
                 }
                 String ops = (s.getOperatorIn() != null ? s.getOperatorIn() : "—")
                         + (s.getOperatorOut() != null ? (" / " + s.getOperatorOut()) : "");
@@ -140,8 +176,9 @@ public class HistoryAnalyticsPanel extends JPanel {
             }
 
             statsLabel.setText(String.format(
-                    "Tổng lượt: %d   |   Đang gửi: %d   |   Đã hoàn tất: %d   |   Tổng doanh thu: %s",
-                    currentRows.size(), parkedCnt, completedCnt, FormatUtil.money(totalRevenue)
+                    "Lượt: %d (Đang gửi: %d, Đã lấy: %d)  |  Tiền mặt: %s  |  QR: %s  |  Tổng: %s",
+                    currentRows.size(), parkedCnt, completedCnt,
+                    FormatUtil.money(cashRevenue), FormatUtil.money(qrRevenue), FormatUtil.money(totalRevenue)
             ));
         } catch (Exception ex) {
             Theme.showError(this, ex.getMessage());

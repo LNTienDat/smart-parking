@@ -9,6 +9,7 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.awt.print.PrinterJob;
 import java.io.File;
 
 /**
@@ -17,15 +18,17 @@ import java.io.File;
 public class TicketReceiptDialog extends JDialog {
     private final BufferedImage qrImage;
     private final String defaultFileName;
+    private final JPanel printableBody;
 
     private TicketReceiptDialog(Window owner, String title, String headerBanner, Color bannerColor,
                                 String qrContent, String defaultFileName, String[][] rows, String highlightTotal) {
         super(owner, title, ModalityType.APPLICATION_MODAL);
-        this.qrImage = QrCodeUtil.createQrImage(qrContent, 190);
+        this.qrImage = QrCodeUtil.createQrImage(qrContent, 185);
         this.defaultFileName = defaultFileName;
 
-        setSize(480, 560);
+        setSize(540, 600);
         setLocationRelativeTo(owner);
+        Theme.applyAppIcon(this);
         setLayout(new BorderLayout());
         getContentPane().setBackground(Color.WHITE);
 
@@ -38,56 +41,69 @@ public class TicketReceiptDialog extends JDialog {
         top.add(hLbl, BorderLayout.CENTER);
         add(top, BorderLayout.NORTH);
 
-        JPanel body = new JPanel();
-        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        body.setBackground(Color.WHITE);
-        body.setBorder(new EmptyBorder(18, 24, 14, 24));
+        printableBody = new JPanel();
+        printableBody.setLayout(new BoxLayout(printableBody, BoxLayout.Y_AXIS));
+        printableBody.setBackground(Color.WHITE);
+        printableBody.setBorder(new EmptyBorder(18, 24, 14, 24));
 
         JLabel qrLabel = new JLabel(new ImageIcon(qrImage));
         qrLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
         qrLabel.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1, true));
-        body.add(qrLabel);
-        body.add(Box.createVerticalStrut(14));
+        printableBody.add(qrLabel);
+        printableBody.add(Box.createVerticalStrut(14));
 
-        JPanel infoGrid = new JPanel(new GridLayout(rows.length, 2, 10, 8));
+        JPanel infoGrid = new JPanel(new GridBagLayout());
         infoGrid.setBackground(Color.WHITE);
-        infoGrid.setMaximumSize(new Dimension(420, rows.length * 28));
-        for (String[] row : rows) {
-            JLabel k = new JLabel(row[0]);
+        infoGrid.setMaximumSize(new Dimension(480, 300));
+        GridBagConstraints c = new GridBagConstraints();
+        c.insets = new Insets(4, 4, 4, 4);
+        c.fill = GridBagConstraints.HORIZONTAL;
+        for (int i = 0; i < rows.length; i++) {
+            c.gridy = i;
+            c.gridx = 0;
+            c.weightx = 0.35;
+            c.anchor = GridBagConstraints.NORTHWEST;
+            JLabel k = new JLabel(rows[i][0]);
             k.setFont(Theme.FONT_BODY);
             k.setForeground(Theme.TEXT_MUTED);
-            JLabel v = new JLabel(row[1]);
+            infoGrid.add(k, c);
+
+            c.gridx = 1;
+            c.weightx = 0.65;
+            c.anchor = GridBagConstraints.NORTHEAST;
+            JLabel v = new JLabel("<html><div style='text-align:right'>" + rows[i][1] + "</div></html>", SwingConstants.RIGHT);
             v.setFont(Theme.FONT_BOLD);
             v.setForeground(Theme.TEXT_PRIMARY);
-            v.setHorizontalAlignment(SwingConstants.RIGHT);
-            infoGrid.add(k);
-            infoGrid.add(v);
+            infoGrid.add(v, c);
         }
-        body.add(infoGrid);
+        printableBody.add(infoGrid);
 
         if (highlightTotal != null) {
-            body.add(Box.createVerticalStrut(14));
+            printableBody.add(Box.createVerticalStrut(14));
             JPanel totalBox = new JPanel(new BorderLayout());
             totalBox.setBackground(Theme.PRIMARY_SOFT);
             totalBox.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(Theme.PRIMARY, 1, true),
                     new EmptyBorder(10, 14, 10, 14)
             ));
-            totalBox.setMaximumSize(new Dimension(420, 48));
+            totalBox.setMaximumSize(new Dimension(480, 50));
             JLabel lbl = new JLabel(highlightTotal, SwingConstants.CENTER);
             lbl.setFont(new Font("Segoe UI", Font.BOLD, 16));
             lbl.setForeground(Theme.PRIMARY);
             totalBox.add(lbl);
-            body.add(totalBox);
+            printableBody.add(totalBox);
         }
-        add(body, BorderLayout.CENTER);
+        add(printableBody, BorderLayout.CENTER);
 
         JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 12));
         footer.setBackground(Theme.MUTED_BG);
+        JButton printBtn = Theme.secondaryButton("In phiếu");
+        printBtn.addActionListener(e -> printTicket());
         JButton saveBtn = Theme.secondaryButton("Lưu ảnh QR (PNG)");
         saveBtn.addActionListener(e -> saveQr());
         JButton closeBtn = Theme.button("Đóng", Theme.PRIMARY);
         closeBtn.addActionListener(e -> dispose());
+        footer.add(printBtn);
         footer.add(saveBtn);
         footer.add(closeBtn);
         add(footer, BorderLayout.SOUTH);
@@ -147,6 +163,35 @@ public class TicketReceiptDialog extends JDialog {
                 rows,
                 "TỔNG THANH TOÁN: " + FormatUtil.money(session.getFee())
         ).setVisible(true);
+    }
+
+    private void printTicket() {
+        PrinterJob job = PrinterJob.getPrinterJob();
+        job.setJobName(getTitle());
+        job.setPrintable((graphics, pageFormat, pageIndex) -> {
+            if (pageIndex > 0) {
+                return java.awt.print.Printable.NO_SUCH_PAGE;
+            }
+            Graphics2D g2 = (Graphics2D) graphics;
+            g2.translate(pageFormat.getImageableX(), pageFormat.getImageableY());
+            double scale = Math.min(
+                    pageFormat.getImageableWidth() / printableBody.getWidth(),
+                    pageFormat.getImageableHeight() / printableBody.getHeight()
+            );
+            if (scale < 1.0) {
+                g2.scale(scale, scale);
+            }
+            printableBody.printAll(g2);
+            return java.awt.print.Printable.PAGE_EXISTS;
+        });
+        if (job.printDialog()) {
+            try {
+                job.print();
+                Theme.showInfo(this, "Đã gửi lệnh in thành công!");
+            } catch (Exception ex) {
+                Theme.showError(this, "Không thể in phiếu: " + ex.getMessage());
+            }
+        }
     }
 
     private void saveQr() {

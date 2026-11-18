@@ -29,6 +29,7 @@ public class DbConfigDialog extends JDialog {
 
         setSize(560, 320);
         setLocationRelativeTo(owner);
+        Theme.applyAppIcon(this);
         setLayout(new BorderLayout());
         getContentPane().setBackground(Color.WHITE);
 

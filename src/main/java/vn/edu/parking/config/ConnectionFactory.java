@@ -12,6 +12,7 @@ public class ConnectionFactory {
 
     public ConnectionFactory(DatabaseConfig config) {
         this.config = config;
+        DriverManager.setLoginTimeout(5);
         loadDriver(config.getUrl());
     }
 
