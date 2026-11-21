@@ -220,6 +220,16 @@ public class ParkingService {
             throw new IllegalArgumentException("Thời hạn đăng ký phải từ 1 đến 24 tháng.");
         }
 
+        try (Connection c = factory.getConnection()) {
+            MonthlyPass existing = monthlyPassDao.findActivePassForPlate(c, plate, LocalDate.now());
+            if (existing != null) {
+                throw new IllegalArgumentException("Biển số " + plate + " đã có vé tháng còn hiệu lực. Vui lòng dùng chức năng Gia hạn vé.");
+            }
+            if (assignedSpotId != null && monthlyPassDao.hasActivePassAssignedToSpot(c, assignedSpotId, LocalDate.now())) {
+                throw new IllegalArgumentException("Vị trí đã chọn đang được gán cho một vé tháng khác.");
+            }
+        }
+
         Map<VehicleType, PricingRule> rules = pricingDao.findAllMap();
         PricingRule rule = rules.getOrDefault(type, PricingDao.defaultRuleFor(type));
         long totalFee = rule.getMonthlyPrice() * months;
@@ -263,6 +273,12 @@ public class ParkingService {
                 : pass.getEndDate().plusMonths(months);
 
         monthlyPassDao.renewPass(pass.getId(), baseStart, newEnd, fee);
+        if (pass.getAssignedSpotId() != null) {
+            ParkingSpot spot = spotDao.findById(pass.getAssignedSpotId());
+            if (spot != null && !spot.isOccupied() && spot.getStatus() == SpotStatus.AVAILABLE) {
+                spotDao.updateSpotStatus(spot.getId(), SpotStatus.RESERVED);
+            }
+        }
         auditLogDao.log(operator, "RENEW_PASS",
                 "Gia hạn vé tháng " + pass.getPlate() + " thêm " + months + " tháng -> hết hạn " + FormatUtil.date(newEnd));
     }

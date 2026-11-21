@@ -95,7 +95,11 @@ public final class FormatUtil {
         try {
             return LocalDate.parse(t, DATE_FMT);
         } catch (Exception ignored) {
-            return LocalDate.parse(t);
+            try {
+                return LocalDate.parse(t);
+            } catch (Exception ex) {
+                throw new IllegalArgumentException("Định dạng ngày không hợp lệ (hãy nhập dd/MM/yyyy, ví dụ: 18/11/2026).");
+            }
         }
     }
 }

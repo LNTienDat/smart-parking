@@ -189,6 +189,16 @@ class ParkingServiceIntegrationTest {
         parkingService.registerMonthlyPass("51H-222.33", VehicleType.CAR, "Lê Thị B", "0909888777", LocalDate.now(), 1, spot.getId(), "admin");
         assertEquals(SpotStatus.RESERVED, spotDao.findById(spot.getId()).getStatus());
 
+        // Không cho đăng ký trùng vé tháng đang hoạt động cho cùng biển số hoặc trùng ô cố định
+        assertThrows(IllegalArgumentException.class, () ->
+                parkingService.registerMonthlyPass("51H-222.33", VehicleType.CAR, "Lê Thị B", "0909888777", LocalDate.now(), 1, null, "admin"));
+        assertThrows(IllegalArgumentException.class, () ->
+                parkingService.registerMonthlyPass("51H-333.44", VehicleType.CAR, "Trần Văn C", "0909777666", LocalDate.now(), 1, spot.getId(), "admin"));
+
+        // Kiểm tra parseDate tiếng Việt
+        assertEquals(LocalDate.of(2026, 11, 21), FormatUtil.parseDate("21/11/2026"));
+        assertThrows(IllegalArgumentException.class, () -> FormatUtil.parseDate("99/99/2026"));
+
         MonthlyPass pass = monthlyPassDao.findAll("51H-222.33").get(0);
         parkingService.toggleMonthlyPassActive(pass, false, "admin");
         assertEquals(SpotStatus.AVAILABLE, spotDao.findById(spot.getId()).getStatus());

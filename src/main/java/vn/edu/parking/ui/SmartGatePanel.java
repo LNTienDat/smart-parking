@@ -381,6 +381,9 @@ public class SmartGatePanel extends JPanel {
                 try {
                     MonthlyPass pass = get();
                     if (pass != null) {
+                        if (typeInCombo.getSelectedItem() != pass.getVehicleType()) {
+                            typeInCombo.setSelectedItem(pass.getVehicleType());
+                        }
                         String spotText = pass.getAssignedSpotCode() != null ? (" | Ô cố định: " + pass.getAssignedSpotCode()) : "";
                         monthlyBadge.setText("✓ Khách VÉ THÁNG (" + pass.getOwnerName() + ") - HSD: " + FormatUtil.date(pass.getEndDate()) + spotText);
                         monthlyBadge.setForeground(Theme.SUCCESS);
