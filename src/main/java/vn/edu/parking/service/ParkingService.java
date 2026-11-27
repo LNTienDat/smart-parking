@@ -67,6 +67,7 @@ public class ParkingService {
         }
 
         LocalDateTime now = LocalDateTime.now();
+        spotDao.releaseExpiredReservedSpots(now.toLocalDate());
         try (Connection c = factory.getConnection()) {
             c.setAutoCommit(false);
             try {
@@ -74,8 +75,9 @@ public class ParkingService {
                     throw new IllegalArgumentException("Xe biển số " + plate + " hiện đã ở trong bãi.");
                 }
 
-                MonthlyPass pass = monthlyPassDao.findActivePassForPlate(c, plate, now.toLocalDate());
-                VehicleType effectiveType = type != null ? type : (pass != null ? pass.getVehicleType() : VehicleType.MOTORBIKE);
+                MonthlyPass matchedPass = monthlyPassDao.findActivePassForPlate(c, plate, now.toLocalDate());
+                VehicleType effectiveType = type != null ? type : (matchedPass != null ? matchedPass.getVehicleType() : VehicleType.MOTORBIKE);
+                MonthlyPass pass = (matchedPass != null && matchedPass.getVehicleType() == effectiveType) ? matchedPass : null;
 
                 ParkingSpot chosenSpot = resolveSpotForCheckIn(c, effectiveType, manualSpotId, pass);
                 if (!spotDao.markOccupied(c, chosenSpot.getId())) {
@@ -146,7 +148,7 @@ public class ParkingService {
         try (Connection c = factory.getConnection()) {
             PricingRule rule = pricingDao.findByType(c, session.getVehicleType());
             MonthlyPass pass = monthlyPassDao.findActivePassForPlate(c, session.getPlate(), atTime.toLocalDate());
-            boolean isPass = session.isMonthlyPass() || pass != null;
+            boolean isPass = session.isMonthlyPass() || (pass != null && pass.getVehicleType() == session.getVehicleType());
             return pricingService.calculate(session.getCheckin(), atTime, rule, isPass);
         }
     }
@@ -164,7 +166,8 @@ public class ParkingService {
                 }
 
                 MonthlyPass activePass = monthlyPassDao.findActivePassForPlate(c, session.getPlate(), now.toLocalDate());
-                boolean isMonthly = session.isMonthlyPass() || activePass != null;
+                boolean isMonthly = session.isMonthlyPass()
+                        || (activePass != null && activePass.getVehicleType() == session.getVehicleType());
                 PricingRule rule = pricingDao.findByType(c, session.getVehicleType());
                 FeeBreakdown breakdown = pricingService.calculate(session.getCheckin(), now, rule, isMonthly);
 
@@ -267,6 +270,17 @@ public class ParkingService {
         long fee = rule.getMonthlyPrice() * months;
 
         LocalDate today = LocalDate.now();
+        try (Connection c = factory.getConnection()) {
+            MonthlyPass existing = monthlyPassDao.findActivePassForPlate(c, pass.getPlate(), today);
+            if (existing != null && existing.getId() != pass.getId()) {
+                throw new IllegalStateException("Biển số " + pass.getPlate() + " đã có một vé tháng khác đang hoạt động.");
+            }
+            if (pass.getAssignedSpotId() != null
+                    && monthlyPassDao.hasOtherActivePassAssignedToSpot(c, pass.getAssignedSpotId(), pass.getId(), today)) {
+                throw new IllegalStateException("Ô cố định " + pass.getAssignedSpotCode() + " hiện đã được gán cho vé tháng khác.");
+            }
+        }
+
         LocalDate baseStart = pass.getEndDate().isBefore(today) ? today : pass.getStartDate();
         LocalDate newEnd = pass.getEndDate().isBefore(today)
                 ? today.plusMonths(months).minusDays(1)
@@ -284,10 +298,12 @@ public class ParkingService {
     }
 
     public DashboardStats getDashboardStats() throws SQLException {
+        spotDao.releaseExpiredReservedSpots(LocalDate.now());
         return sessionDao.loadDashboardStats();
     }
 
     public List<ParkingSpot> getAllSpots() throws SQLException {
+        spotDao.releaseExpiredReservedSpots(LocalDate.now());
         return spotDao.findAllWithOccupancy();
     }
 
@@ -343,17 +359,28 @@ public class ParkingService {
     }
 
     public void toggleMonthlyPassActive(MonthlyPass pass, boolean nextActive, String operator) throws SQLException {
-        monthlyPassDao.setActive(pass.getId(), nextActive);
-        if (pass.getAssignedSpotId() != null) {
-            try (Connection c = factory.getConnection()) {
+        LocalDate today = LocalDate.now();
+        try (Connection c = factory.getConnection()) {
+            if (nextActive) {
+                MonthlyPass existing = monthlyPassDao.findActivePassForPlate(c, pass.getPlate(), today);
+                if (existing != null && existing.getId() != pass.getId()) {
+                    throw new IllegalStateException("Biển số " + pass.getPlate() + " đã có vé tháng khác đang hoạt động.");
+                }
+                if (pass.getAssignedSpotId() != null
+                        && monthlyPassDao.hasOtherActivePassAssignedToSpot(c, pass.getAssignedSpotId(), pass.getId(), today)) {
+                    throw new IllegalStateException("Không thể mở khóa: Ô cố định " + pass.getAssignedSpotCode() + " đã được gán cho vé tháng khác.");
+                }
+            }
+            monthlyPassDao.setActive(pass.getId(), nextActive);
+            if (pass.getAssignedSpotId() != null) {
                 ParkingSpot spot = spotDao.findById(pass.getAssignedSpotId());
                 if (spot != null && !spot.isOccupied()) {
-                    if (nextActive && pass.getEndDate() != null && !pass.getEndDate().isBefore(LocalDate.now())) {
+                    if (nextActive && pass.getEndDate() != null && !pass.getEndDate().isBefore(today)) {
                         if (spot.getStatus() == SpotStatus.AVAILABLE) {
                             spotDao.updateSpotStatus(spot.getId(), SpotStatus.RESERVED);
                         }
                     } else if (!nextActive) {
-                        boolean stillReserved = monthlyPassDao.hasActivePassAssignedToSpot(c, spot.getId(), LocalDate.now());
+                        boolean stillReserved = monthlyPassDao.hasActivePassAssignedToSpot(c, spot.getId(), today);
                         if (!stillReserved && spot.getStatus() == SpotStatus.RESERVED) {
                             spotDao.updateSpotStatus(spot.getId(), SpotStatus.AVAILABLE);
                         }

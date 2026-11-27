@@ -32,11 +32,12 @@ public class SessionDao {
     }
 
     public boolean hasActiveSessionForPlateForUpdate(Connection c, String plate) throws SQLException {
+        String canonical = FormatUtil.normalizePlate(plate);
         String sql = factory.isSqlServer()
-                ? "SELECT id FROM sessions WITH (UPDLOCK, HOLDLOCK) WHERE plate = ? AND status = 'PARKED'"
-                : "SELECT id FROM sessions WHERE plate = ? AND status = 'PARKED' FOR UPDATE";
+                ? "SELECT id FROM sessions WITH (UPDLOCK, HOLDLOCK) WHERE REPLACE(REPLACE(REPLACE(UPPER(plate), '-', ''), '.', ''), ' ', '') = ? AND status = 'PARKED'"
+                : "SELECT id FROM sessions WHERE REPLACE(REPLACE(REPLACE(UPPER(plate), '-', ''), '.', ''), ' ', '') = ? AND status = 'PARKED' FOR UPDATE";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, plate);
+            ps.setString(1, canonical);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next();
             }
@@ -100,17 +101,21 @@ public class SessionDao {
             return null;
         }
         String k = FormatUtil.extractLookupKey(keyword);
+        String canonicalPlate = FormatUtil.normalizePlate(k);
         String sql = """
                 SELECT x.id, x.ticket_code, x.plate, x.type, x.spot_id, p.code AS spot_code, p.zone,
                        x.checkin, x.checkout, x.fee, x.status, x.is_monthly_pass, x.payment_method,
                        x.operator_in, x.operator_out, x.note
                 FROM sessions x
                 JOIN spots p ON p.id = x.spot_id
-                WHERE x.status = 'PARKED' AND (UPPER(x.plate) = ? OR UPPER(COALESCE(x.ticket_code, '')) = ? OR UPPER(p.code) = ?)
+                WHERE x.status = 'PARKED'
+                  AND (REPLACE(REPLACE(REPLACE(UPPER(x.plate), '-', ''), '.', ''), ' ', '') = ?
+                       OR UPPER(COALESCE(x.ticket_code, '')) = ?
+                       OR UPPER(p.code) = ?)
                 """;
         try (Connection c = factory.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, k);
+            ps.setString(1, canonicalPlate);
             ps.setString(2, k);
             ps.setString(3, k);
             try (ResultSet rs = ps.executeQuery()) {
@@ -152,9 +157,10 @@ public class SessionDao {
             params.add(typeFilter.getLabel());
         }
         if (keyword != null && !keyword.isBlank()) {
-            sql.append(" AND (UPPER(x.plate) LIKE ? OR UPPER(COALESCE(x.ticket_code, '')) LIKE ? OR UPPER(p.code) LIKE ?)");
+            sql.append(" AND (REPLACE(REPLACE(REPLACE(UPPER(x.plate), '-', ''), '.', ''), ' ', '') LIKE ? OR UPPER(COALESCE(x.ticket_code, '')) LIKE ? OR UPPER(p.code) LIKE ?)");
+            String canonicalLike = "%" + FormatUtil.normalizePlate(keyword) + "%";
             String like = "%" + keyword.trim().toUpperCase() + "%";
-            params.add(like);
+            params.add(canonicalLike);
             params.add(like);
             params.add(like);
         }
@@ -174,11 +180,11 @@ public class SessionDao {
                 """);
         List<Object> params = new ArrayList<>();
         if (fromDate != null) {
-            sql.append(" AND x.checkin >= ?");
+            sql.append(" AND COALESCE(x.checkout, x.checkin) >= ?");
             params.add(Timestamp.valueOf(fromDate.atStartOfDay()));
         }
         if (toDate != null) {
-            sql.append(" AND x.checkin < ?");
+            sql.append(" AND COALESCE(x.checkout, x.checkin) < ?");
             params.add(Timestamp.valueOf(toDate.plusDays(1).atStartOfDay()));
         }
         if (typeFilter != null) {
@@ -190,9 +196,10 @@ public class SessionDao {
             params.add(statusFilter);
         }
         if (keyword != null && !keyword.isBlank()) {
-            sql.append(" AND (UPPER(x.plate) LIKE ? OR UPPER(COALESCE(x.ticket_code, '')) LIKE ? OR UPPER(p.code) LIKE ?)");
+            sql.append(" AND (REPLACE(REPLACE(REPLACE(UPPER(x.plate), '-', ''), '.', ''), ' ', '') LIKE ? OR UPPER(COALESCE(x.ticket_code, '')) LIKE ? OR UPPER(p.code) LIKE ?)");
+            String canonicalLike = "%" + FormatUtil.normalizePlate(keyword) + "%";
             String like = "%" + keyword.trim().toUpperCase() + "%";
-            params.add(like);
+            params.add(canonicalLike);
             params.add(like);
             params.add(like);
         }

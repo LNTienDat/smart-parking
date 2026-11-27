@@ -21,11 +21,11 @@ public final class FormatUtil {
         if (raw == null) {
             return "";
         }
-        return raw.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+        return raw.trim().replaceAll("[\\s.-]+", "").toUpperCase(Locale.ROOT);
     }
 
     public static boolean isValidPlate(String plate) {
-        return plate != null && plate.matches("[A-Z0-9 .-]{4,15}");
+        return plate != null && plate.matches("[A-Z0-9]{4,15}");
     }
 
     public static String money(long amount) {

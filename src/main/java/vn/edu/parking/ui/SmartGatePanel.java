@@ -59,6 +59,7 @@ public class SmartGatePanel extends JPanel {
     private FeeBreakdown currentBreakdown;
     private List<ParkingSpot> cachedSpots = List.of();
     private Integer pendingManualSpotId;
+    private String lastAutoSyncedPlate = "";
 
     public SmartGatePanel(ParkingService parkingService, AuthService authService, Runnable onDataChanged) {
         this.parkingService = parkingService;
@@ -153,7 +154,12 @@ public class SmartGatePanel extends JPanel {
         form.add(boldLabel("Loại xe:"), c);
         c.gridx = 1; c.weightx = 1;
         typeInCombo.setFont(Theme.FONT_BODY);
-        typeInCombo.addActionListener(e -> populateSpotChoices());
+        typeInCombo.addActionListener(e -> {
+            populateSpotChoices();
+            if (plateLookupDebounceTimer != null) {
+                plateLookupDebounceTimer.restart();
+            }
+        });
         form.add(typeInCombo, c);
 
         c.gridx = 0; c.gridy = 3; c.weightx = 0;
@@ -303,6 +309,11 @@ public class SmartGatePanel extends JPanel {
     }
 
     private void populateSpotChoices() {
+        Integer desiredId = pendingManualSpotId;
+        if (desiredId == null && spotInCombo.getSelectedItem() instanceof SpotChoice prev && prev.spot != null) {
+            desiredId = prev.spot.getId();
+        }
+
         VehicleType selectedType = (VehicleType) typeInCombo.getSelectedItem();
         spotInCombo.removeAllItems();
         spotInCombo.addItem(new SpotChoice(null, "Tự động chọn chỗ trống tối ưu"));
@@ -312,15 +323,15 @@ public class SmartGatePanel extends JPanel {
                 String tag = s.getStatus() == SpotStatus.RESERVED ? " [Đặt trước]" : "";
                 SpotChoice item = new SpotChoice(s, s.getCode() + " (" + s.getZone() + ")" + tag);
                 spotInCombo.addItem(item);
-                if (pendingManualSpotId != null && pendingManualSpotId.equals(s.getId())) {
+                if (desiredId != null && desiredId.equals(s.getId())) {
                     toSelect = item;
                 }
             }
         }
         if (toSelect != null) {
             spotInCombo.setSelectedItem(toSelect);
-            pendingManualSpotId = null;
         }
+        pendingManualSpotId = null;
     }
 
     private void showDefaultCameraFrame() {
@@ -381,13 +392,22 @@ public class SmartGatePanel extends JPanel {
                 try {
                     MonthlyPass pass = get();
                     if (pass != null) {
-                        if (typeInCombo.getSelectedItem() != pass.getVehicleType()) {
-                            typeInCombo.setSelectedItem(pass.getVehicleType());
+                        if (!plate.equals(lastAutoSyncedPlate)) {
+                            lastAutoSyncedPlate = plate;
+                            if (typeInCombo.getSelectedItem() != pass.getVehicleType()) {
+                                typeInCombo.setSelectedItem(pass.getVehicleType());
+                            }
                         }
-                        String spotText = pass.getAssignedSpotCode() != null ? (" | Ô cố định: " + pass.getAssignedSpotCode()) : "";
-                        monthlyBadge.setText("✓ Khách VÉ THÁNG (" + pass.getOwnerName() + ") - HSD: " + FormatUtil.date(pass.getEndDate()) + spotText);
-                        monthlyBadge.setForeground(Theme.SUCCESS);
+                        if (typeInCombo.getSelectedItem() == pass.getVehicleType()) {
+                            String spotText = pass.getAssignedSpotCode() != null ? (" | Ô cố định: " + pass.getAssignedSpotCode()) : "";
+                            monthlyBadge.setText("✓ Khách VÉ THÁNG (" + pass.getOwnerName() + ") - HSD: " + FormatUtil.date(pass.getEndDate()) + spotText);
+                            monthlyBadge.setForeground(Theme.SUCCESS);
+                        } else {
+                            monthlyBadge.setText("⚠ Vé tháng chỉ áp dụng cho " + pass.getVehicleType().getLabel() + " — loại xe đang chọn sẽ tính vé lượt!");
+                            monthlyBadge.setForeground(Theme.WARNING);
+                        }
                     } else {
+                        lastAutoSyncedPlate = "";
                         monthlyBadge.setText("Khách vãng lai (Tính phí theo lượt giờ)");
                         monthlyBadge.setForeground(Theme.PRIMARY);
                     }

@@ -6,11 +6,13 @@ import vn.edu.parking.model.SpotStatus;
 import vn.edu.parking.model.VehicleType;
 
 import java.sql.Connection;
+import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -118,6 +120,25 @@ public class SpotDao {
             ps.setBoolean(1, false);
             ps.setString(2, targetStatus.name());
             ps.setInt(3, spotId);
+            ps.executeUpdate();
+        }
+    }
+
+    public void releaseExpiredReservedSpots(LocalDate onDate) throws SQLException {
+        String sql = """
+                UPDATE spots SET status = 'AVAILABLE'
+                WHERE status = 'RESERVED' AND occupied = ?
+                  AND id NOT IN (
+                      SELECT assigned_spot_id FROM monthly_passes
+                      WHERE assigned_spot_id IS NOT NULL AND active = ? AND start_date <= ? AND end_date >= ?
+                  )
+                """;
+        try (Connection c = factory.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setBoolean(1, false);
+            ps.setBoolean(2, true);
+            ps.setDate(3, Date.valueOf(onDate));
+            ps.setDate(4, Date.valueOf(onDate));
             ps.executeUpdate();
         }
     }

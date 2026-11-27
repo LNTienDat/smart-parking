@@ -25,6 +25,13 @@ class PricingServiceTest {
         FeeBreakdown f2 = service.calculate(in, in.plusMinutes(61), rule, false);
         assertEquals(2, f2.billableHours());
         assertEquals(10_000, f2.finalFee());
+
+        // 60 phút 59 giây phải tính 2 giờ; đúng 60 phút 00 giây tính 1 giờ
+        FeeBreakdown exactHour = service.calculate(in, in.plusSeconds(3600), rule, false);
+        assertEquals(1, exactHour.billableHours());
+        FeeBreakdown overHourBySeconds = service.calculate(in, in.plusMinutes(60).plusSeconds(59), rule, false);
+        assertEquals(2, overHourBySeconds.billableHours());
+        assertEquals(10_000, overHourBySeconds.finalFee());
     }
 
     @Test
@@ -34,6 +41,9 @@ class PricingServiceTest {
 
         FeeBreakdown free = service.calculate(in, in.plusMinutes(15), rule, false);
         assertEquals(0, free.finalFee());
+
+        FeeBreakdown overByOneSecond = service.calculate(in, in.plusMinutes(15).plusSeconds(1), rule, false);
+        assertEquals(3_000, overByOneSecond.finalFee());
 
         FeeBreakdown paid = service.calculate(in, in.plusMinutes(16), rule, false);
         assertEquals(3_000, paid.finalFee());

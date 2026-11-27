@@ -3,6 +3,7 @@ package vn.edu.parking.dao;
 import vn.edu.parking.config.ConnectionFactory;
 import vn.edu.parking.model.MonthlyPass;
 import vn.edu.parking.model.VehicleType;
+import vn.edu.parking.util.FormatUtil;
 
 import java.sql.Connection;
 import java.sql.Date;
@@ -36,15 +37,16 @@ public class MonthlyPassDao {
                 """);
         boolean hasKw = keyword != null && !keyword.isBlank();
         if (hasKw) {
-            sql.append(" AND (UPPER(m.plate) LIKE ? OR UPPER(m.owner_name) LIKE ? OR COALESCE(m.phone, '') LIKE ?)");
+            sql.append(" AND (REPLACE(REPLACE(REPLACE(UPPER(m.plate), '-', ''), '.', ''), ' ', '') LIKE ? OR UPPER(m.owner_name) LIKE ? OR COALESCE(m.phone, '') LIKE ?)");
         }
         sql.append(" ORDER BY m.active DESC, m.end_date DESC");
         List<MonthlyPass> list = new ArrayList<>();
         try (Connection c = factory.getConnection();
              PreparedStatement ps = c.prepareStatement(sql.toString())) {
             if (hasKw) {
+                String canonicalLike = "%" + FormatUtil.normalizePlate(keyword) + "%";
                 String like = "%" + keyword.trim().toUpperCase() + "%";
-                ps.setString(1, like);
+                ps.setString(1, canonicalLike);
                 ps.setString(2, like);
                 ps.setString(3, "%" + keyword.trim() + "%");
             }
@@ -58,17 +60,19 @@ public class MonthlyPassDao {
     }
 
     public MonthlyPass findActivePassForPlate(Connection c, String plate, LocalDate onDate) throws SQLException {
+        String canonical = FormatUtil.normalizePlate(plate);
         String sql = """
                 SELECT m.id, m.plate, m.vehicle_type, m.owner_name, m.phone,
                        m.start_date, m.end_date, m.assigned_spot_id, p.code AS spot_code,
                        m.fee_paid, m.active
                 FROM monthly_passes m
                 LEFT JOIN spots p ON p.id = m.assigned_spot_id
-                WHERE UPPER(m.plate) = ? AND m.active = ? AND m.start_date <= ? AND m.end_date >= ?
+                WHERE REPLACE(REPLACE(REPLACE(UPPER(m.plate), '-', ''), '.', ''), ' ', '') = ?
+                  AND m.active = ? AND m.start_date <= ? AND m.end_date >= ?
                 ORDER BY m.end_date DESC
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, plate.trim().toUpperCase());
+            ps.setString(1, canonical);
             ps.setBoolean(2, true);
             ps.setDate(3, Date.valueOf(onDate));
             ps.setDate(4, Date.valueOf(onDate));
@@ -79,12 +83,17 @@ public class MonthlyPassDao {
     }
 
     public boolean hasActivePassAssignedToSpot(Connection c, int spotId, LocalDate onDate) throws SQLException {
-        String sql = "SELECT COUNT(*) FROM monthly_passes WHERE assigned_spot_id = ? AND active = ? AND start_date <= ? AND end_date >= ?";
+        return hasOtherActivePassAssignedToSpot(c, spotId, -1, onDate);
+    }
+
+    public boolean hasOtherActivePassAssignedToSpot(Connection c, int spotId, int excludePassId, LocalDate onDate) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM monthly_passes WHERE assigned_spot_id = ? AND id <> ? AND active = ? AND start_date <= ? AND end_date >= ?";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, spotId);
-            ps.setBoolean(2, true);
-            ps.setDate(3, Date.valueOf(onDate));
+            ps.setInt(2, excludePassId);
+            ps.setBoolean(3, true);
             ps.setDate(4, Date.valueOf(onDate));
+            ps.setDate(5, Date.valueOf(onDate));
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() && rs.getInt(1) > 0;
             }

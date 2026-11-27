@@ -93,11 +93,11 @@ class ParkingServiceIntegrationTest {
         ParkingSession s = inRes.session();
         assertNotNull(s.getTicketCode());
         assertEquals("M01", s.getSpotCode());
-        assertEquals("59A1-123.45", s.getPlate());
+        assertEquals("59A112345", s.getPlate());
 
-        // Chống gửi trùng 1 biển số đang ở trong bãi
+        // Chống gửi trùng 1 biển số đang ở trong bãi (kể cả khi nhập khác dấu - hoặc .)
         assertThrows(IllegalArgumentException.class, () ->
-                parkingService.checkIn("59A1-123.45", VehicleType.MOTORBIKE, null, "nhanvien", ""));
+                parkingService.checkIn("59A112345", VehicleType.MOTORBIKE, null, "nhanvien", ""));
 
         DashboardStats midStats = parkingService.getDashboardStats();
         assertEquals(1, midStats.getParkedCount());
@@ -163,7 +163,7 @@ class ParkingServiceIntegrationTest {
         Path csvFile = tempDir.resolve("report.csv");
         CsvExportUtil.exportSessions(history, csvFile.toFile());
         String csvText = Files.readString(csvFile);
-        assertTrue(csvText.contains("59A1-999.88"));
+        assertTrue(csvText.contains("59A199988"));
     }
 
     @Test
@@ -219,5 +219,50 @@ class ParkingServiceIntegrationTest {
         assertTrue(stats.getParkedCount() >= 5);
         assertTrue(stats.getActiveMonthlyPasses() >= 2);
         assertTrue(stats.getMonthRevenue() > 0);
+    }
+
+    @Test
+    void enforcesPassVehicleTypeSpotExclusivityExpiredReleaseAndRevenueParity() throws Exception {
+        authService.login("admin", "admin123");
+
+        // 1. Vé tháng xe máy không được miễn phí khi nhận cùng biển số dưới loại Ô tô
+        parkingService.registerMonthlyPass("59A1-555.66", VehicleType.MOTORBIKE, "Khách A", "0901", LocalDate.now(), 1, null, "admin");
+        ParkingService.CheckInResult carCheckin = parkingService.checkIn("59A155566", VehicleType.CAR, null, "admin", "");
+        assertFalse(carCheckin.session().isMonthlyPass());
+        ParkingService.CheckOutResult carCheckout = parkingService.checkOut(carCheckin.session().getId(), "Tiền mặt", "admin");
+        assertEquals(20_000, carCheckout.session().getFee());
+
+        // 2. Khóa vé A -> gán ô cho vé B -> không cho mở khóa hoặc gia hạn kích hoạt lại A giữ cùng ô
+        ParkingSpot spotO03 = parkingService.getAllSpots().stream().filter(s -> s.getCode().equals("O03")).findFirst().orElseThrow();
+        parkingService.registerMonthlyPass("51H-111.11", VehicleType.CAR, "Chủ A", "0902", LocalDate.now(), 1, spotO03.getId(), "admin");
+        MonthlyPass passA = monthlyPassDao.findAll("51H11111").get(0);
+        parkingService.toggleMonthlyPassActive(passA, false, "admin");
+        assertEquals(SpotStatus.AVAILABLE, spotDao.findById(spotO03.getId()).getStatus());
+
+        parkingService.registerMonthlyPass("51H-222.22", VehicleType.CAR, "Chủ B", "0903", LocalDate.now(), 1, spotO03.getId(), "admin");
+        assertThrows(IllegalStateException.class, () -> parkingService.toggleMonthlyPassActive(passA, true, "admin"));
+        MonthlyPass lockedPassA = monthlyPassDao.findAll("51H11111").get(0);
+        assertThrows(IllegalStateException.class, () -> parkingService.renewMonthlyPass(lockedPassA, 1, "admin"));
+
+        // 3. Vé tháng hết hạn phải tự trả ô RESERVED về AVAILABLE
+        ParkingSpot spotO04 = parkingService.getAllSpots().stream().filter(s -> s.getCode().equals("O04")).findFirst().orElseThrow();
+        parkingService.registerMonthlyPass("51H-444.44", VehicleType.CAR, "Hết Hạn", "0904", LocalDate.now().minusMonths(2), 1, spotO04.getId(), "admin");
+        assertEquals(SpotStatus.RESERVED, spotDao.findById(spotO04.getId()).getStatus());
+        List<ParkingSpot> refreshedSpots = parkingService.getAllSpots();
+        ParkingSpot freedO04 = refreshedSpots.stream().filter(s -> s.getCode().equals("O04")).findFirst().orElseThrow();
+        assertEquals(SpotStatus.AVAILABLE, freedO04.getStatus());
+
+        // 4. Xe vào hôm qua, ra hôm nay phải khớp doanh thu giữa Dashboard và Báo cáo Hôm nay
+        try (java.sql.Connection c = factory.getConnection();
+             java.sql.PreparedStatement ps = c.prepareStatement(
+                     "INSERT INTO sessions(ticket_code, plate, type, spot_id, checkin, checkout, fee, status, is_monthly_pass, payment_method) VALUES('SP-YEST', '59B199999', 'Xe máy', 1, ?, ?, 35000, 'COMPLETED', FALSE, 'Tiền mặt')")) {
+            ps.setTimestamp(1, java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusDays(1)));
+            ps.setTimestamp(2, java.sql.Timestamp.valueOf(java.time.LocalDateTime.now()));
+            ps.executeUpdate();
+        }
+        DashboardStats dash = parkingService.getDashboardStats();
+        List<ParkingSession> todayHistory = parkingService.searchHistory(LocalDate.now(), LocalDate.now(), null, "COMPLETED", null);
+        long reportTodayRev = todayHistory.stream().mapToLong(ParkingSession::getFee).sum();
+        assertEquals(dash.getTodayRevenue(), reportTodayRev);
     }
 }

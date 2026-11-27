@@ -17,7 +17,8 @@ public class PricingService {
         if (in == null || out == null || out.isBefore(in)) {
             throw new IllegalArgumentException("Thời gian vào/ra không hợp lệ.");
         }
-        long totalMinutes = Math.max(1, Duration.between(in, out).toMinutes());
+        long totalSeconds = Math.max(1, Duration.between(in, out).getSeconds());
+        long totalMinutes = (totalSeconds + 59) / 60;
 
         if (isMonthlyPass) {
             return new FeeBreakdown(
@@ -32,7 +33,7 @@ public class PricingService {
             );
         }
 
-        if (rule.getFreeMinutes() > 0 && totalMinutes <= rule.getFreeMinutes()) {
+        if (rule.getFreeMinutes() > 0 && totalSeconds <= rule.getFreeMinutes() * 60L) {
             return new FeeBreakdown(
                     totalMinutes,
                     0,
@@ -45,7 +46,7 @@ public class PricingService {
             );
         }
 
-        long billableHours = Math.max(1, (totalMinutes + 59) / 60);
+        long billableHours = Math.max(1, (totalSeconds + 3599) / 3600);
         long baseFee = billableHours * rule.getHourlyRate();
 
         long nights = Math.max(0, ChronoUnit.DAYS.between(in.toLocalDate(), out.toLocalDate()));
