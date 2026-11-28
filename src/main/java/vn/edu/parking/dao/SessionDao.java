@@ -32,12 +32,11 @@ public class SessionDao {
     }
 
     public boolean hasActiveSessionForPlateForUpdate(Connection c, String plate) throws SQLException {
-        String canonical = FormatUtil.normalizePlate(plate);
         String sql = factory.isSqlServer()
-                ? "SELECT id FROM sessions WITH (UPDLOCK, HOLDLOCK) WHERE REPLACE(REPLACE(REPLACE(UPPER(plate), '-', ''), '.', ''), ' ', '') = ? AND status = 'PARKED'"
-                : "SELECT id FROM sessions WHERE REPLACE(REPLACE(REPLACE(UPPER(plate), '-', ''), '.', ''), ' ', '') = ? AND status = 'PARKED' FOR UPDATE";
+                ? "SELECT id FROM sessions WITH (UPDLOCK, HOLDLOCK) WHERE " + PlateSql.key("plate") + " = ? AND status = 'PARKED'"
+                : "SELECT id FROM sessions WHERE " + PlateSql.key("plate") + " = ? AND status = 'PARKED' FOR UPDATE";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, canonical);
+            ps.setString(1, FormatUtil.plateKey(plate));
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next();
             }
@@ -67,6 +66,25 @@ public class SessionDao {
             }
         }
         throw new SQLException("Không lấy được ID lượt gửi vừa tạo.");
+    }
+
+    public boolean ticketExists(Connection c, String ticket) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT COUNT(*) FROM sessions WHERE ticket_code = ?")) {
+            ps.setString(1, ticket);
+            try (ResultSet rs = ps.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
+        }
+    }
+
+    public boolean hasActiveSessionAtSpotForPlate(Connection c, int spotId, String plate) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM sessions WHERE spot_id = ? AND status = 'PARKED' AND "
+                + PlateSql.key("plate") + " = ?";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, spotId);
+            ps.setString(2, FormatUtil.plateKey(plate));
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
+            }
+        }
     }
 
     public ParkingSession findActiveByIdForUpdate(Connection c, long sessionId) throws SQLException {
@@ -101,21 +119,17 @@ public class SessionDao {
             return null;
         }
         String k = FormatUtil.extractLookupKey(keyword);
-        String canonicalPlate = FormatUtil.normalizePlate(k);
         String sql = """
                 SELECT x.id, x.ticket_code, x.plate, x.type, x.spot_id, p.code AS spot_code, p.zone,
                        x.checkin, x.checkout, x.fee, x.status, x.is_monthly_pass, x.payment_method,
                        x.operator_in, x.operator_out, x.note
                 FROM sessions x
                 JOIN spots p ON p.id = x.spot_id
-                WHERE x.status = 'PARKED'
-                  AND (REPLACE(REPLACE(REPLACE(UPPER(x.plate), '-', ''), '.', ''), ' ', '') = ?
-                       OR UPPER(COALESCE(x.ticket_code, '')) = ?
-                       OR UPPER(p.code) = ?)
-                """;
+                WHERE x.status = 'PARKED' AND (%s = ? OR UPPER(COALESCE(x.ticket_code, '')) = ? OR UPPER(p.code) = ?)
+                """.formatted(PlateSql.key("x.plate"));
         try (Connection c = factory.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, canonicalPlate);
+            ps.setString(1, FormatUtil.plateKey(k));
             ps.setString(2, k);
             ps.setString(3, k);
             try (ResultSet rs = ps.executeQuery()) {
@@ -157,10 +171,9 @@ public class SessionDao {
             params.add(typeFilter.getLabel());
         }
         if (keyword != null && !keyword.isBlank()) {
-            sql.append(" AND (REPLACE(REPLACE(REPLACE(UPPER(x.plate), '-', ''), '.', ''), ' ', '') LIKE ? OR UPPER(COALESCE(x.ticket_code, '')) LIKE ? OR UPPER(p.code) LIKE ?)");
-            String canonicalLike = "%" + FormatUtil.normalizePlate(keyword) + "%";
+            sql.append(" AND (" + PlateSql.key("x.plate") + " LIKE ? OR UPPER(COALESCE(x.ticket_code, '')) LIKE ? OR UPPER(p.code) LIKE ?)");
             String like = "%" + keyword.trim().toUpperCase() + "%";
-            params.add(canonicalLike);
+            params.add("%" + FormatUtil.plateKey(keyword) + "%");
             params.add(like);
             params.add(like);
         }
@@ -196,10 +209,9 @@ public class SessionDao {
             params.add(statusFilter);
         }
         if (keyword != null && !keyword.isBlank()) {
-            sql.append(" AND (REPLACE(REPLACE(REPLACE(UPPER(x.plate), '-', ''), '.', ''), ' ', '') LIKE ? OR UPPER(COALESCE(x.ticket_code, '')) LIKE ? OR UPPER(p.code) LIKE ?)");
-            String canonicalLike = "%" + FormatUtil.normalizePlate(keyword) + "%";
+            sql.append(" AND (" + PlateSql.key("x.plate") + " LIKE ? OR UPPER(COALESCE(x.ticket_code, '')) LIKE ? OR UPPER(p.code) LIKE ?)");
             String like = "%" + keyword.trim().toUpperCase() + "%";
-            params.add(canonicalLike);
+            params.add("%" + FormatUtil.plateKey(keyword) + "%");
             params.add(like);
             params.add(like);
         }

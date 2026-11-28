@@ -50,6 +50,8 @@ public final class CsvExportUtil {
         if (value == null) {
             return "\"\"";
         }
+        String leading = value.stripLeading();
+        if (!leading.isEmpty() && "=+-@".indexOf(leading.charAt(0)) >= 0) value = "'" + value;
         String escaped = value.replace("\"", "\"\"");
         return "\"" + escaped + "\"";
     }

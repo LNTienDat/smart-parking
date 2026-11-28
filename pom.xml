@@ -6,7 +6,7 @@
 
     <groupId>vn.edu</groupId>
     <artifactId>smart-parking</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.2</version>
     <name>Smart Parking Management</name>
     <description>Phần mềm quản lý bãi đỗ xe thông minh (Java Swing + SQL Server)</description>
 
@@ -30,7 +30,7 @@
             <version>3.5.4</version>
         </dependency>
 
-        <!-- QR Code Generation (Smart Ticket & VietQR Payment) -->
+        <!-- QR Code Generation (Smart Ticket & Simulated Payment) -->
         <dependency>
             <groupId>com.google.zxing</groupId>
             <artifactId>core</artifactId>

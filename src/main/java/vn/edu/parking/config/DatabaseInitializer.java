@@ -31,9 +31,44 @@ public class DatabaseInitializer {
             } else {
                 initH2Schema(c);
             }
+            initializeWriteMutex(c);
+            ensureUniqueTickets(c);
             seedSpotsIfNeeded(c);
             seedPricingIfEmpty(c);
             seedUsersIfEmpty(c);
+        }
+    }
+
+    private void initializeWriteMutex(Connection c) throws SQLException {
+        try (Statement s = c.createStatement()) {
+            s.execute(factory.isSqlServer()
+                    ? "IF OBJECT_ID('parking_mutex','U') IS NULL CREATE TABLE parking_mutex (id INT PRIMARY KEY)"
+                    : "CREATE TABLE IF NOT EXISTS parking_mutex (id INT PRIMARY KEY)");
+        }
+        if (count(c, "SELECT COUNT(*) FROM parking_mutex WHERE id = 1") == 0) {
+            try (Statement s = c.createStatement()) {
+                s.executeUpdate("INSERT INTO parking_mutex(id) VALUES(1)");
+            } catch (SQLException ex) {
+                // Một tiến trình khởi tạo khác có thể vừa tạo cùng bản ghi.
+                if (count(c, "SELECT COUNT(*) FROM parking_mutex WHERE id = 1") == 0) throw ex;
+            }
+        }
+    }
+
+    private void ensureUniqueTickets(Connection c) throws SQLException {
+        try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(
+                "SELECT ticket_code FROM sessions WHERE ticket_code IS NOT NULL GROUP BY ticket_code HAVING COUNT(*) > 1")) {
+            if (rs.next()) {
+                throw new SQLException("CSDL cũ có mã vé bị trùng. Hãy sao lưu và đối soát mã vé trước khi nâng cấp. Không tự đổi mã vé đang dùng.");
+            }
+        }
+        try (Statement s = c.createStatement()) {
+            if (factory.isSqlServer()) {
+                s.execute("SET QUOTED_IDENTIFIER ON");
+                s.execute("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ux_sessions_ticket_unique' AND object_id=OBJECT_ID('sessions')) CREATE UNIQUE INDEX ux_sessions_ticket_unique ON sessions(ticket_code) WHERE ticket_code IS NOT NULL");
+            } else {
+                s.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_sessions_ticket_unique ON sessions(ticket_code)");
+            }
         }
     }
 

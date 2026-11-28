@@ -50,9 +50,12 @@ public class PricingDao {
     }
 
     public void saveRule(PricingRule rule) throws SQLException {
+        factory.inWriteTransaction(c -> { saveRule(c, rule); return null; });
+    }
+
+    public void saveRule(Connection c, PricingRule rule) throws SQLException {
         String updateSql = "UPDATE pricing_rules SET hourly_rate = ?, free_minutes = ?, overnight_surcharge = ?, daily_cap = ?, monthly_price = ? WHERE vehicle_type = ?";
-        try (Connection c = factory.getConnection();
-             PreparedStatement ps = c.prepareStatement(updateSql)) {
+        try (PreparedStatement ps = c.prepareStatement(updateSql)) {
             ps.setLong(1, rule.getHourlyRate());
             ps.setInt(2, rule.getFreeMinutes());
             ps.setLong(3, rule.getOvernightSurcharge());

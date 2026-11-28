@@ -8,6 +8,8 @@ import vn.edu.parking.model.ParkingSession;
 import vn.edu.parking.model.ParkingSpot;
 import vn.edu.parking.model.PricingRule;
 import vn.edu.parking.model.VehicleType;
+import vn.edu.parking.model.UserRole;
+import java.sql.SQLException;
 import vn.edu.parking.service.AuthService;
 import vn.edu.parking.service.ParkingService;
 
@@ -37,6 +39,7 @@ public class MainFrame extends JFrame {
     private final AuthService authService;
     private final ParkingService parkingService;
     private final Runnable onLogoutCallback;
+    private final UserRole loginRole;
 
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel contentArea = new JPanel(cardLayout);
@@ -67,6 +70,7 @@ public class MainFrame extends JFrame {
         this.authService = authService;
         this.parkingService = parkingService;
         this.onLogoutCallback = onLogoutCallback;
+        this.loginRole = authService.getCurrentUser().getRole();
 
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setSize(1340, 820);
@@ -183,7 +187,8 @@ public class MainFrame extends JFrame {
             DbConfigDialog dlg = new DbConfigDialog(this, factory);
             dlg.setVisible(true);
             if (dlg.isSaved()) {
-                refreshAll();
+                // CSDL mới có tập tài khoản riêng; phải xác thực lại trước khi sử dụng.
+                logout();
             }
         });
         JButton logoutBtn = Theme.button("Đăng xuất", new Color(185, 28, 28));
@@ -273,6 +278,20 @@ public class MainFrame extends JFrame {
         if (loading) {
             return;
         }
+        try {
+            if (authService.refreshSession().getRole() != loginRole) {
+                Theme.showInfo(this, "Quyền tài khoản đã thay đổi. Vui lòng đăng nhập lại.");
+                logout();
+                return;
+            }
+        } catch (IllegalStateException ex) {
+            Theme.showInfo(this, ex.getMessage());
+            logout();
+            return;
+        } catch (SQLException ex) {
+            Theme.showError(this, "Không kiểm tra được phiên đăng nhập: " + ex.getMessage());
+            return;
+        }
         loading = true;
 
         record Snapshot(DashboardStats stats, List<ParkingSpot> spots,
@@ -292,6 +311,7 @@ public class MainFrame extends JFrame {
             @Override
             protected void done() {
                 loading = false;
+                if (!isDisplayable()) return;
                 try {
                     Snapshot snap = get();
                     dashboardPanel.updateData(snap.stats, snap.pricing);
@@ -304,7 +324,7 @@ public class MainFrame extends JFrame {
                         historyPanel.reload();
                     }
                     if (CARD_ADMIN.equals(currentCard) && authService.isAdmin()) {
-                        adminPanel.reloadAll();
+                        adminPanel.refreshAccounts();
                     }
 
                     quickAvailBadge.setText("Chỗ trống: " + snap.stats.getAvailableSpots() + " / " + snap.stats.getTotalSpots()

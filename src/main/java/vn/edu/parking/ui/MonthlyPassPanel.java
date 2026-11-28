@@ -101,6 +101,8 @@ public class MonthlyPassPanel extends JPanel {
                     status = "Đã khóa";
                 } else if (p.getEndDate().isBefore(today)) {
                     status = "Hết hạn";
+                } else if (p.getStartDate().isAfter(today)) {
+                    status = "Chưa hiệu lực";
                 } else {
                     long daysLeft = ChronoUnit.DAYS.between(today, p.getEndDate());
                     status = daysLeft <= 5 ? ("Sắp hết hạn (" + daysLeft + " ngày)") : ("Còn hạn (" + daysLeft + " ngày)");

@@ -15,24 +15,24 @@ import vn.edu.parking.model.PricingRule;
 import vn.edu.parking.model.SpotStatus;
 import vn.edu.parking.model.VehicleType;
 import vn.edu.parking.util.FormatUtil;
+import vn.edu.parking.util.Amounts;
 
-import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Clock;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.Locale;
 
 /**
  * Nghiệp vụ cốt lõi điều phối nhận xe, trả xe, phân chỗ thông minh và quản lý vé tháng.
  */
 public class ParkingService {
-    private static final String TICKET_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     private final ConnectionFactory factory;
     private final SpotDao spotDao;
     private final SessionDao sessionDao;
@@ -40,6 +40,7 @@ public class ParkingService {
     private final MonthlyPassDao monthlyPassDao;
     private final AuditLogDao auditLogDao;
     private final PricingService pricingService;
+    private final Clock clock;
 
     public record CheckInResult(ParkingSession session, MonthlyPass matchedPass) {
     }
@@ -50,6 +51,12 @@ public class ParkingService {
     public ParkingService(ConnectionFactory factory, SpotDao spotDao, SessionDao sessionDao,
                           PricingDao pricingDao, MonthlyPassDao monthlyPassDao,
                           AuditLogDao auditLogDao, PricingService pricingService) {
+        this(factory, spotDao, sessionDao, pricingDao, monthlyPassDao, auditLogDao, pricingService, Clock.systemDefaultZone());
+    }
+
+    public ParkingService(ConnectionFactory factory, SpotDao spotDao, SessionDao sessionDao,
+                          PricingDao pricingDao, MonthlyPassDao monthlyPassDao,
+                          AuditLogDao auditLogDao, PricingService pricingService, Clock clock) {
         this.factory = factory;
         this.spotDao = spotDao;
         this.sessionDao = sessionDao;
@@ -57,27 +64,33 @@ public class ParkingService {
         this.monthlyPassDao = monthlyPassDao;
         this.auditLogDao = auditLogDao;
         this.pricingService = pricingService;
+        this.clock = Objects.requireNonNull(clock);
     }
 
     public CheckInResult checkIn(String rawPlate, VehicleType type, Integer manualSpotId,
                                  String operatorUsername, String note) throws SQLException {
         String plate = FormatUtil.normalizePlate(rawPlate);
         if (!FormatUtil.isValidPlate(plate)) {
-            throw new IllegalArgumentException("Biển số cần có 4–15 ký tự chữ, số, dấu cách, chấm hoặc gạch ngang.");
+            throw new IllegalArgumentException("Biển số cần có cả chữ và số, gồm 4–15 ký tự; cho phép dấu cách, chấm hoặc gạch ngang.");
         }
+        if (note != null && note.length() > 255) throw new IllegalArgumentException("Ghi chú tối đa 255 ký tự.");
 
-        LocalDateTime now = LocalDateTime.now();
-        spotDao.releaseExpiredReservedSpots(now.toLocalDate());
         try (Connection c = factory.getConnection()) {
             c.setAutoCommit(false);
             try {
+                factory.lockForWrite(c);
+                LocalDateTime now = LocalDateTime.now(clock);
+                spotDao.synchronizeReservations(c, now.toLocalDate(), null);
                 if (sessionDao.hasActiveSessionForPlateForUpdate(c, plate)) {
                     throw new IllegalArgumentException("Xe biển số " + plate + " hiện đã ở trong bãi.");
                 }
 
-                MonthlyPass matchedPass = monthlyPassDao.findActivePassForPlate(c, plate, now.toLocalDate());
-                VehicleType effectiveType = type != null ? type : (matchedPass != null ? matchedPass.getVehicleType() : VehicleType.MOTORBIKE);
-                MonthlyPass pass = (matchedPass != null && matchedPass.getVehicleType() == effectiveType) ? matchedPass : null;
+                MonthlyPass pass = monthlyPassDao.findActivePassForPlate(c, plate, now.toLocalDate());
+                VehicleType effectiveType = type != null ? type : (pass != null ? pass.getVehicleType() : VehicleType.MOTORBIKE);
+                if (pass != null && pass.getVehicleType() != effectiveType) {
+                    throw new IllegalArgumentException("Vé tháng của biển số này dành cho "
+                            + pass.getVehicleType().getLabel() + ". Vui lòng chọn đúng loại xe.");
+                }
 
                 ParkingSpot chosenSpot = resolveSpotForCheckIn(c, effectiveType, manualSpotId, pass);
                 if (!spotDao.markOccupied(c, chosenSpot.getId())) {
@@ -85,7 +98,9 @@ public class ParkingService {
                 }
 
                 ParkingSession session = new ParkingSession();
-                session.setTicketCode(generateTicketCode(now));
+                String ticket;
+                do { ticket = generateTicketCode(now); } while (sessionDao.ticketExists(c, ticket));
+                session.setTicketCode(ticket);
                 session.setPlate(plate);
                 session.setVehicleType(effectiveType);
                 session.setSpotId(chosenSpot.getId());
@@ -148,18 +163,25 @@ public class ParkingService {
         try (Connection c = factory.getConnection()) {
             PricingRule rule = pricingDao.findByType(c, session.getVehicleType());
             MonthlyPass pass = monthlyPassDao.findActivePassForPlate(c, session.getPlate(), atTime.toLocalDate());
-            boolean isPass = session.isMonthlyPass() || (pass != null && pass.getVehicleType() == session.getVehicleType());
+            boolean isPass = session.isMonthlyPass()
+                    || (pass != null && pass.getVehicleType() == session.getVehicleType());
             return pricingService.calculate(session.getCheckin(), atTime, rule, isPass);
         }
     }
 
     public CheckOutResult checkOut(long sessionId, String paymentMethod, String operatorUsername) throws SQLException {
-        LocalDateTime now = LocalDateTime.now();
+        return checkOut(sessionId, paymentMethod, operatorUsername, null);
+    }
+
+    public CheckOutResult checkOut(long sessionId, String paymentMethod, String operatorUsername, Long expectedFee) throws SQLException {
         String method = (paymentMethod == null || paymentMethod.isBlank()) ? "Tiền mặt" : paymentMethod.trim();
 
         try (Connection c = factory.getConnection()) {
             c.setAutoCommit(false);
             try {
+                factory.lockForWrite(c);
+                // Tính thời điểm sau khi lấy khóa, tránh dùng giờ cũ khi phải chờ giao dịch khác.
+                LocalDateTime now = LocalDateTime.now(clock);
                 ParkingSession session = sessionDao.findActiveByIdForUpdate(c, sessionId);
                 if (session == null) {
                     throw new IllegalStateException("Không tìm thấy lượt gửi đang hoạt động (có thể xe đã được lấy trước đó).");
@@ -170,6 +192,12 @@ public class ParkingService {
                         || (activePass != null && activePass.getVehicleType() == session.getVehicleType());
                 PricingRule rule = pricingDao.findByType(c, session.getVehicleType());
                 FeeBreakdown breakdown = pricingService.calculate(session.getCheckin(), now, rule, isMonthly);
+                if (expectedFee != null && expectedFee.longValue() != breakdown.finalFee()) {
+                    throw new FeeChangedException(session, breakdown);
+                }
+                if (!isMonthly && !"Tiền mặt".equals(method) && !"Chuyển khoản QR".equals(method)) {
+                    throw new IllegalArgumentException("Phương thức thanh toán không hợp lệ.");
+                }
 
                 String effectiveMethod = isMonthly ? "Vé tháng" : method;
                 if (!sessionDao.completeSession(c, sessionId, now, breakdown.finalFee(), isMonthly, effectiveMethod, operatorUsername)) {
@@ -206,7 +234,7 @@ public class ParkingService {
             return null;
         }
         try (Connection c = factory.getConnection()) {
-            return monthlyPassDao.findActivePassForPlate(c, normalized, LocalDate.now());
+            return monthlyPassDao.findActivePassForPlate(c, normalized, LocalDate.now(clock));
         }
     }
 
@@ -219,23 +247,16 @@ public class ParkingService {
         if (ownerName == null || ownerName.isBlank()) {
             throw new IllegalArgumentException("Vui lòng nhập họ tên chủ xe.");
         }
+        if (ownerName.trim().length() > 100 || (phone != null && phone.trim().length() > 20)) {
+            throw new IllegalArgumentException("Tên chủ xe tối đa 100 ký tự; số điện thoại tối đa 20 ký tự.");
+        }
         if (months < 1 || months > 24) {
             throw new IllegalArgumentException("Thời hạn đăng ký phải từ 1 đến 24 tháng.");
         }
-
-        try (Connection c = factory.getConnection()) {
-            MonthlyPass existing = monthlyPassDao.findActivePassForPlate(c, plate, LocalDate.now());
-            if (existing != null) {
-                throw new IllegalArgumentException("Biển số " + plate + " đã có vé tháng còn hiệu lực. Vui lòng dùng chức năng Gia hạn vé.");
-            }
-            if (assignedSpotId != null && monthlyPassDao.hasActivePassAssignedToSpot(c, assignedSpotId, LocalDate.now())) {
-                throw new IllegalArgumentException("Vị trí đã chọn đang được gán cho một vé tháng khác.");
-            }
+        if (type == null || startDate == null) {
+            throw new IllegalArgumentException("Vui lòng chọn loại xe và ngày bắt đầu.");
         }
 
-        Map<VehicleType, PricingRule> rules = pricingDao.findAllMap();
-        PricingRule rule = rules.getOrDefault(type, PricingDao.defaultRuleFor(type));
-        long totalFee = rule.getMonthlyPrice() * months;
         LocalDate endDate = startDate.plusMonths(months).minusDays(1);
 
         MonthlyPass pass = new MonthlyPass();
@@ -246,18 +267,20 @@ public class ParkingService {
         pass.setStartDate(startDate);
         pass.setEndDate(endDate);
         pass.setAssignedSpotId(assignedSpotId);
-        pass.setFeePaid(totalFee);
         pass.setActive(true);
 
-        int id = monthlyPassDao.createPass(pass);
-        if (assignedSpotId != null) {
-            ParkingSpot spot = spotDao.findById(assignedSpotId);
-            if (spot != null && !spot.isOccupied() && spot.getStatus() == SpotStatus.AVAILABLE) {
-                spotDao.updateSpotStatus(assignedSpotId, SpotStatus.RESERVED);
+        int id = inTransaction(c -> {
+            PricingRule rule = pricingDao.findByType(c, type);
+            pass.setFeePaid(Amounts.multiply(rule.getMonthlyPrice(), months));
+            validatePassReservation(c, pass);
+            int createdId = monthlyPassDao.createPass(c, pass);
+            if (assignedSpotId != null) {
+                spotDao.synchronizeReservations(c, LocalDate.now(clock), assignedSpotId);
             }
-        }
+            return createdId;
+        });
         auditLogDao.log(operator, "REGISTER_PASS",
-                "Đăng ký vé tháng " + months + " tháng cho " + plate + " - Phí: " + FormatUtil.money(totalFee));
+                "Đăng ký vé tháng " + months + " tháng cho " + plate + " - Phí: " + FormatUtil.money(pass.getFeePaid()));
         return id;
     }
 
@@ -265,45 +288,35 @@ public class ParkingService {
         if (months < 1 || months > 24) {
             throw new IllegalArgumentException("Số tháng gia hạn phải từ 1 đến 24.");
         }
-        Map<VehicleType, PricingRule> rules = pricingDao.findAllMap();
-        PricingRule rule = rules.getOrDefault(pass.getVehicleType(), PricingDao.defaultRuleFor(pass.getVehicleType()));
-        long fee = rule.getMonthlyPrice() * months;
-
-        LocalDate today = LocalDate.now();
-        try (Connection c = factory.getConnection()) {
-            MonthlyPass existing = monthlyPassDao.findActivePassForPlate(c, pass.getPlate(), today);
-            if (existing != null && existing.getId() != pass.getId()) {
-                throw new IllegalStateException("Biển số " + pass.getPlate() + " đã có một vé tháng khác đang hoạt động.");
+        LocalDate newEnd = inTransaction(c -> {
+            MonthlyPass current = loadPassForUpdate(c, pass.getId());
+            PricingRule rule = pricingDao.findByType(c, current.getVehicleType());
+            long fee = Amounts.multiply(rule.getMonthlyPrice(), months);
+            Amounts.add(current.getFeePaid(), fee);
+            LocalDate today = LocalDate.now(clock);
+            LocalDate baseStart = current.getEndDate().isBefore(today) ? today : current.getStartDate();
+            LocalDate end = current.getEndDate().isBefore(today)
+                    ? today.plusMonths(months).minusDays(1) : current.getEndDate().plusMonths(months);
+            current.setStartDate(baseStart);
+            current.setEndDate(end);
+            validatePassReservation(c, current);
+            monthlyPassDao.renewPass(c, current.getId(), baseStart, end, fee);
+            if (current.getAssignedSpotId() != null) {
+                spotDao.synchronizeReservations(c, today, current.getAssignedSpotId());
             }
-            if (pass.getAssignedSpotId() != null
-                    && monthlyPassDao.hasOtherActivePassAssignedToSpot(c, pass.getAssignedSpotId(), pass.getId(), today)) {
-                throw new IllegalStateException("Ô cố định " + pass.getAssignedSpotCode() + " hiện đã được gán cho vé tháng khác.");
-            }
-        }
-
-        LocalDate baseStart = pass.getEndDate().isBefore(today) ? today : pass.getStartDate();
-        LocalDate newEnd = pass.getEndDate().isBefore(today)
-                ? today.plusMonths(months).minusDays(1)
-                : pass.getEndDate().plusMonths(months);
-
-        monthlyPassDao.renewPass(pass.getId(), baseStart, newEnd, fee);
-        if (pass.getAssignedSpotId() != null) {
-            ParkingSpot spot = spotDao.findById(pass.getAssignedSpotId());
-            if (spot != null && !spot.isOccupied() && spot.getStatus() == SpotStatus.AVAILABLE) {
-                spotDao.updateSpotStatus(spot.getId(), SpotStatus.RESERVED);
-            }
-        }
+            return end;
+        });
         auditLogDao.log(operator, "RENEW_PASS",
                 "Gia hạn vé tháng " + pass.getPlate() + " thêm " + months + " tháng -> hết hạn " + FormatUtil.date(newEnd));
     }
 
     public DashboardStats getDashboardStats() throws SQLException {
-        spotDao.releaseExpiredReservedSpots(LocalDate.now());
+        synchronizeReservations();
         return sessionDao.loadDashboardStats();
     }
 
     public List<ParkingSpot> getAllSpots() throws SQLException {
-        spotDao.releaseExpiredReservedSpots(LocalDate.now());
+        synchronizeReservations();
         return spotDao.findAllWithOccupancy();
     }
 
@@ -325,22 +338,37 @@ public class ParkingService {
     }
 
     public void savePricingRule(PricingRule rule, String operator) throws SQLException {
-        if (rule.getHourlyRate() < 0 || rule.getFreeMinutes() < 0 || rule.getOvernightSurcharge() < 0
-                || rule.getDailyCap() < 0 || rule.getMonthlyPrice() < 0) {
-            throw new IllegalArgumentException("Các mức giá và thời gian không được âm.");
+        savePricingRules(List.of(rule), operator);
+    }
+
+    public void savePricingRules(List<PricingRule> rules, String operator) throws SQLException {
+        if (rules == null || rules.isEmpty()) throw new IllegalArgumentException("Chưa có bảng giá để lưu.");
+        for (PricingRule rule : rules) {
+            if (rule == null || rule.getVehicleType() == null) throw new IllegalArgumentException("Vui lòng chọn loại xe.");
+            if (rule.getHourlyRate() < 0 || rule.getFreeMinutes() < 0 || rule.getOvernightSurcharge() < 0
+                    || rule.getDailyCap() < 0 || rule.getMonthlyPrice() < 0) {
+                throw new IllegalArgumentException("Các mức giá và thời gian không được âm.");
+            }
         }
-        pricingDao.saveRule(rule);
-        auditLogDao.log(operator, "UPDATE_PRICING",
-                "Cập nhật giá " + rule.getVehicleType().getLabel() + ": " + FormatUtil.money(rule.getHourlyRate()) + "/giờ");
+        inTransaction(c -> {
+            for (PricingRule rule : rules) pricingDao.saveRule(c, rule);
+            return null;
+        });
+        for (PricingRule rule : rules) {
+            auditLogDao.log(operator, "UPDATE_PRICING",
+                    "Cập nhật giá " + rule.getVehicleType().getLabel() + ": " + FormatUtil.money(rule.getHourlyRate()) + "/giờ");
+        }
     }
 
     public void createSpot(String code, String zone, VehicleType type, String operator) throws SQLException {
+        if (type == null) throw new IllegalArgumentException("Vui lòng chọn loại xe.");
         if (code == null || !code.trim().matches("[A-Za-z0-9-]{2,10}")) {
             throw new IllegalArgumentException("Mã vị trí gồm 2–10 ký tự chữ, số hoặc gạch ngang.");
         }
         if (zone == null || zone.isBlank()) {
             zone = type.getDefaultZone();
         }
+        if (zone.trim().length() > 40) throw new IllegalArgumentException("Khu vực tối đa 40 ký tự.");
         spotDao.createSpot(code, zone, type);
         auditLogDao.log(operator, "CREATE_SPOT", "Thêm vị trí " + code.trim().toUpperCase() + " (" + zone + ")");
     }
@@ -351,43 +379,28 @@ public class ParkingService {
     }
 
     public void updateSpotDetails(int spotId, String code, String zone, VehicleType type, String operator) throws SQLException {
+        if (type == null) throw new IllegalArgumentException("Vui lòng chọn loại xe.");
         if (zone == null || zone.isBlank()) {
             zone = type.getDefaultZone();
         }
+        if (zone.trim().length() > 40) throw new IllegalArgumentException("Khu vực tối đa 40 ký tự.");
         spotDao.updateSpotDetails(spotId, zone, type);
         auditLogDao.log(operator, "EDIT_SPOT", "Cập nhật ô " + code + " -> " + zone.trim() + " (" + type.getLabel() + ")");
     }
 
     public void toggleMonthlyPassActive(MonthlyPass pass, boolean nextActive, String operator) throws SQLException {
-        LocalDate today = LocalDate.now();
-        try (Connection c = factory.getConnection()) {
-            if (nextActive) {
-                MonthlyPass existing = monthlyPassDao.findActivePassForPlate(c, pass.getPlate(), today);
-                if (existing != null && existing.getId() != pass.getId()) {
-                    throw new IllegalStateException("Biển số " + pass.getPlate() + " đã có vé tháng khác đang hoạt động.");
-                }
-                if (pass.getAssignedSpotId() != null
-                        && monthlyPassDao.hasOtherActivePassAssignedToSpot(c, pass.getAssignedSpotId(), pass.getId(), today)) {
-                    throw new IllegalStateException("Không thể mở khóa: Ô cố định " + pass.getAssignedSpotCode() + " đã được gán cho vé tháng khác.");
-                }
+        inTransaction(c -> {
+            MonthlyPass current = loadPassForUpdate(c, pass.getId());
+            LocalDate today = LocalDate.now(clock);
+            if (nextActive && !current.getEndDate().isBefore(today)) {
+                validatePassReservation(c, current);
             }
-            monthlyPassDao.setActive(pass.getId(), nextActive);
-            if (pass.getAssignedSpotId() != null) {
-                ParkingSpot spot = spotDao.findById(pass.getAssignedSpotId());
-                if (spot != null && !spot.isOccupied()) {
-                    if (nextActive && pass.getEndDate() != null && !pass.getEndDate().isBefore(today)) {
-                        if (spot.getStatus() == SpotStatus.AVAILABLE) {
-                            spotDao.updateSpotStatus(spot.getId(), SpotStatus.RESERVED);
-                        }
-                    } else if (!nextActive) {
-                        boolean stillReserved = monthlyPassDao.hasActivePassAssignedToSpot(c, spot.getId(), today);
-                        if (!stillReserved && spot.getStatus() == SpotStatus.RESERVED) {
-                            spotDao.updateSpotStatus(spot.getId(), SpotStatus.AVAILABLE);
-                        }
-                    }
-                }
+            monthlyPassDao.setActive(c, current.getId(), nextActive);
+            if (current.getAssignedSpotId() != null) {
+                spotDao.synchronizeReservations(c, today, current.getAssignedSpotId());
             }
-        }
+            return null;
+        });
         auditLogDao.log(operator, nextActive ? "ACTIVATE_PASS" : "LOCK_PASS",
                 (nextActive ? "Mở khóa" : "Khóa") + " vé tháng xe " + pass.getPlate());
     }
@@ -397,11 +410,56 @@ public class ParkingService {
         auditLogDao.log(operator, "DELETE_SPOT", "Xóa vị trí " + code);
     }
 
-    private String generateTicketCode(LocalDateTime now) {
-        StringBuilder suffix = new StringBuilder(4);
-        for (int i = 0; i < 4; i++) {
-            suffix.append(TICKET_CHARS.charAt(RANDOM.nextInt(TICKET_CHARS.length())));
+    private MonthlyPass loadPassForUpdate(Connection c, int passId) throws SQLException {
+        MonthlyPass current = monthlyPassDao.findById(c, passId, false);
+        if (current == null) throw new IllegalArgumentException("Vé tháng không còn tồn tại.");
+        // Mọi thao tác trên cùng ô đều khóa ô trước khi cập nhật vé.
+        if (current.getAssignedSpotId() != null) {
+            spotDao.findByIdForUpdate(c, current.getAssignedSpotId());
         }
+        current = monthlyPassDao.findById(c, passId, true);
+        if (current == null) throw new IllegalArgumentException("Vé tháng không còn tồn tại.");
+        return current;
+    }
+
+    private void validatePassReservation(Connection c, MonthlyPass pass) throws SQLException {
+        if (pass.getAssignedSpotId() != null) {
+            ParkingSpot spot = spotDao.findByIdForUpdate(c, pass.getAssignedSpotId());
+            if (spot == null || spot.getStatus() == SpotStatus.MAINTENANCE) {
+                throw new IllegalStateException("Ô cố định không tồn tại hoặc đang bảo trì.");
+            }
+            if (spot.getVehicleType() != pass.getVehicleType()) {
+                throw new IllegalArgumentException("Loại xe không phù hợp với ô cố định " + spot.getCode() + ".");
+            }
+            if (spot.isOccupied() && !sessionDao.hasActiveSessionAtSpotForPlate(c, spot.getId(), pass.getPlate())) {
+                throw new IllegalStateException("Ô " + spot.getCode() + " đang có xe khác sử dụng.");
+            }
+            if (monthlyPassDao.hasOverlappingPass(c, pass, true)) {
+                throw new IllegalStateException("Ô " + spot.getCode()
+                        + " đã được gán cho vé tháng khác trong thời hạn này. Vui lòng chọn ô khác.");
+            }
+        }
+        if (monthlyPassDao.hasOverlappingPass(c, pass, false)) {
+            throw new IllegalStateException("Biển số này đã có vé tháng khác trong cùng thời hạn.");
+        }
+    }
+
+    private void synchronizeReservations() throws SQLException {
+        inTransaction(c -> {
+            spotDao.synchronizeReservations(c, LocalDate.now(clock), null);
+            return null;
+        });
+    }
+
+    @FunctionalInterface
+    private interface SqlWork<T> { T run(Connection c) throws SQLException; }
+
+    private <T> T inTransaction(SqlWork<T> work) throws SQLException {
+        return factory.inWriteTransaction(work::run);
+    }
+
+    private String generateTicketCode(LocalDateTime now) {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
         return "SP-" + now.format(DateTimeFormatter.ofPattern("yyMMdd")) + "-" + suffix;
     }
 }

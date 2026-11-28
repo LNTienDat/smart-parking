@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.Locale;
 
 /**
@@ -12,7 +13,8 @@ import java.util.Locale;
 public final class FormatUtil {
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
     private static final DateTimeFormatter SHORT_DT_FMT = DateTimeFormatter.ofPattern("dd/MM HH:mm");
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/uuuu")
+            .withResolverStyle(ResolverStyle.STRICT);
 
     private FormatUtil() {
     }
@@ -21,11 +23,18 @@ public final class FormatUtil {
         if (raw == null) {
             return "";
         }
-        return raw.trim().replaceAll("[\\s.-]+", "").toUpperCase(Locale.ROOT);
+        return raw.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
     }
 
     public static boolean isValidPlate(String plate) {
-        return plate != null && plate.matches("[A-Z0-9]{4,15}");
+        String normalized = normalizePlate(plate);
+        return normalized.matches("[A-Z0-9 .-]{4,15}")
+                && plateKey(normalized).matches("(?=.*[A-Z])(?=.*[0-9])[A-Z0-9]{4,15}");
+    }
+
+    /** Khóa so sánh; giữ nguyên biển số có dấu phân cách để hiển thị trên vé. */
+    public static String plateKey(String plate) {
+        return normalizePlate(plate).replaceAll("[ .-]", "");
     }
 
     public static String money(long amount) {
@@ -95,11 +104,7 @@ public final class FormatUtil {
         try {
             return LocalDate.parse(t, DATE_FMT);
         } catch (Exception ignored) {
-            try {
-                return LocalDate.parse(t);
-            } catch (Exception ex) {
-                throw new IllegalArgumentException("Định dạng ngày không hợp lệ (hãy nhập dd/MM/yyyy, ví dụ: 18/11/2026).");
-            }
+            return LocalDate.parse(t);
         }
     }
 }

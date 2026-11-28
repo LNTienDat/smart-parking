@@ -64,13 +64,28 @@ public class UserDao {
 
     public void updateRoleAndStatus(int userId, UserRole role, boolean active) throws SQLException {
         String sql = "UPDATE users SET role = ?, active = ? WHERE id = ?";
-        try (Connection c = factory.getConnection();
-             PreparedStatement ps = c.prepareStatement(sql)) {
+        factory.inWriteTransaction(c -> {
+            // Giữ ít nhất một quản trị viên hoạt động, kể cả khi hai máy cập nhật cùng lúc.
+            if (!active || role != UserRole.ADMIN) {
+                try (PreparedStatement check = c.prepareStatement(
+                        "SELECT COUNT(*) FROM users WHERE role = 'ADMIN' AND active = ? AND id <> ?")) {
+                    check.setBoolean(1, true);
+                    check.setInt(2, userId);
+                    try (ResultSet rs = check.executeQuery()) {
+                        if (rs.next() && rs.getInt(1) == 0) {
+                            throw new IllegalStateException("Phải giữ ít nhất một Quản trị viên đang hoạt động.");
+                        }
+                    }
+                }
+            }
+          try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, role.name());
             ps.setBoolean(2, active);
             ps.setInt(3, userId);
-            ps.executeUpdate();
-        }
+            if (ps.executeUpdate() != 1) throw new IllegalArgumentException("Tài khoản không còn tồn tại.");
+          }
+          return null;
+        });
     }
 
     public void updatePassword(int userId, String passwordHash) throws SQLException {
@@ -79,7 +94,7 @@ public class UserDao {
              PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, passwordHash);
             ps.setInt(2, userId);
-            ps.executeUpdate();
+            if (ps.executeUpdate() != 1) throw new IllegalArgumentException("Tài khoản không còn tồn tại.");
         }
     }
 

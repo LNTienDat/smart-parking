@@ -123,10 +123,9 @@ public class ActiveVehiclesPanel extends JPanel {
             }
             if (!kw.isEmpty()) {
                 String ticket = s.getTicketCode() != null ? s.getTicketCode().toUpperCase() : "";
-                String plate = FormatUtil.normalizePlate(s.getPlate());
-                String canonicalKw = FormatUtil.normalizePlate(kw);
+                String plate = s.getPlate().toUpperCase();
                 String spot = s.getSpotCode().toUpperCase();
-                if (!plate.contains(canonicalKw) && !ticket.contains(kw) && !spot.contains(kw)) {
+                if (!plate.contains(kw) && !ticket.contains(kw) && !spot.contains(kw)) {
                     continue;
                 }
             }

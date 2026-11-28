@@ -15,7 +15,7 @@ import java.util.List;
 public class AuthService {
     private final UserDao userDao;
     private final AuditLogDao auditLogDao;
-    private UserAccount currentUser;
+    private volatile UserAccount currentUser;
 
     public AuthService(UserDao userDao, AuditLogDao auditLogDao) {
         this.userDao = userDao;
@@ -58,10 +58,12 @@ public class AuthService {
     }
 
     public List<UserAccount> listUsers() throws SQLException {
+        requireAdmin();
         return userDao.findAll();
     }
 
     public void createUser(String username, String rawPassword, String fullName, UserRole role) throws SQLException {
+        requireAdmin();
         if (username == null || !username.trim().matches("[a-zA-Z0-9._-]{3,30}")) {
             throw new IllegalArgumentException("Tên đăng nhập phải gồm 3–30 ký tự chữ, số hoặc '.', '_', '-'.");
         }
@@ -71,6 +73,9 @@ public class AuthService {
         if (fullName == null || fullName.isBlank()) {
             throw new IllegalArgumentException("Họ tên không được để trống.");
         }
+        if (fullName.trim().length() > 100 || role == null) {
+            throw new IllegalArgumentException("Họ tên tối đa 100 ký tự và cần chọn quyền tài khoản.");
+        }
         if (userDao.findByUsername(username) != null) {
             throw new IllegalArgumentException("Tên đăng nhập đã tồn tại.");
         }
@@ -79,15 +84,19 @@ public class AuthService {
     }
 
     public void updateRoleAndStatus(int userId, String targetUsername, UserRole role, boolean active) throws SQLException {
+        requireAdmin();
+        if (role == null) throw new IllegalArgumentException("Vui lòng chọn quyền tài khoản.");
         if (currentUser != null && currentUser.getId() == userId && !active) {
             throw new IllegalStateException("Không thể tự khóa tài khoản đang đăng nhập.");
         }
         userDao.updateRoleAndStatus(userId, role, active);
+        if (currentUser.getId() == userId) currentUser.setRole(role);
         auditLogDao.log(getCurrentUsername(), "UPDATE_USER",
                 "Cập nhật tài khoản " + targetUsername + " -> Quyền: " + role.name() + ", Kích hoạt: " + active);
     }
 
     public void resetPassword(int userId, String targetUsername, String newPassword) throws SQLException {
+        requireAdmin();
         if (newPassword == null || newPassword.length() < 4) {
             throw new IllegalArgumentException("Mật khẩu mới phải có ít nhất 4 ký tự.");
         }
@@ -96,9 +105,7 @@ public class AuthService {
     }
 
     public void changeOwnPassword(String oldPassword, String newPassword) throws SQLException {
-        if (currentUser == null) {
-            throw new IllegalStateException("Bạn chưa đăng nhập.");
-        }
+        refreshCurrentUser();
         if (oldPassword == null || !PasswordUtil.verify(oldPassword, currentUser.getPasswordHash())) {
             throw new IllegalArgumentException("Mật khẩu hiện tại không đúng.");
         }
@@ -109,5 +116,25 @@ public class AuthService {
         userDao.updatePassword(currentUser.getId(), newHash);
         currentUser.setPasswordHash(newHash);
         auditLogDao.log(currentUser.getUsername(), "CHANGE_PASSWORD", "Người dùng tự đổi mật khẩu cá nhân");
+    }
+
+    private void refreshCurrentUser() throws SQLException {
+        if (currentUser == null) throw new IllegalStateException("Bạn chưa đăng nhập.");
+        UserAccount fresh = userDao.findByUsername(currentUser.getUsername());
+        if (fresh == null || fresh.getId() != currentUser.getId() || !fresh.isActive()) {
+            currentUser = null;
+            throw new IllegalStateException("Tài khoản không còn hoạt động. Vui lòng đăng nhập lại.");
+        }
+        currentUser = fresh;
+    }
+
+    public void requireAdmin() throws SQLException {
+        refreshCurrentUser();
+        if (!isAdmin()) throw new IllegalStateException("Chức năng này chỉ dành cho Quản trị viên.");
+    }
+
+    public UserAccount refreshSession() throws SQLException {
+        refreshCurrentUser();
+        return currentUser;
     }
 }

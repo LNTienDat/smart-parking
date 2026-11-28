@@ -15,6 +15,7 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.util.EnumMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -143,6 +144,7 @@ public class AdminSettingsPanel extends JPanel {
 
     public void reloadAll() {
         try {
+            authService.requireAdmin();
             Map<VehicleType, PricingRule> map = parkingService.getPricingRules();
             for (VehicleType vt : VehicleType.values()) {
                 PricingRule r = map.get(vt);
@@ -156,6 +158,15 @@ public class AdminSettingsPanel extends JPanel {
                 }
             }
 
+            refreshAccounts();
+        } catch (Exception ex) {
+            Theme.showError(this, ex.getMessage());
+        }
+    }
+
+    /** Làm mới định kỳ không ghi đè bảng giá quản trị viên đang nhập. */
+    public void refreshAccounts() {
+        try {
             users = authService.listUsers();
             userModel.setRowCount(0);
             for (UserAccount u : users) {
@@ -176,6 +187,7 @@ public class AdminSettingsPanel extends JPanel {
 
     private void reloadAuditLogs() {
         try {
+            authService.requireAdmin();
             List<AuditLog> logs = auditLogDao.findRecent(200);
             logModel.setRowCount(0);
             for (AuditLog log : logs) {
@@ -194,6 +206,8 @@ public class AdminSettingsPanel extends JPanel {
 
     private void savePricing() {
         try {
+            authService.requireAdmin();
+            List<PricingRule> rules = new ArrayList<>();
             for (VehicleType vt : VehicleType.values()) {
                 JTextField[] f = pricingFields.get(vt);
                 PricingRule rule = new PricingRule(
@@ -204,8 +218,9 @@ public class AdminSettingsPanel extends JPanel {
                         Long.parseLong(f[3].getText().trim()),
                         Long.parseLong(f[4].getText().trim())
                 );
-                parkingService.savePricingRule(rule, authService.getCurrentUsername());
+                rules.add(rule);
             }
+            parkingService.savePricingRules(rules, authService.getCurrentUsername());
             Theme.showInfo(this, "Đã lưu cấu hình bảng giá mới!");
             onDataChanged.run();
         } catch (NumberFormatException nfe) {
@@ -271,7 +286,8 @@ public class AdminSettingsPanel extends JPanel {
         UserRole next = u.getRole() == UserRole.ADMIN ? UserRole.STAFF : UserRole.ADMIN;
         try {
             authService.updateRoleAndStatus(u.getId(), u.getUsername(), next, u.isActive());
-            reloadAll();
+            if (!authService.isAdmin()) onDataChanged.run();
+            else reloadAll();
         } catch (Exception ex) {
             Theme.showError(this, ex.getMessage());
         }

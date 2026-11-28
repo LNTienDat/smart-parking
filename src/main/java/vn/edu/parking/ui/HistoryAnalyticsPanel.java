@@ -86,6 +86,9 @@ public class HistoryAnalyticsPanel extends JPanel {
         filters.add(filterBtn);
         filters.add(exportBtn);
         top.add(filters, BorderLayout.CENTER);
+        JLabel dateBasis = new JLabel("Đã lấy: lọc theo ngày trả xe / thu tiền. Đang gửi: lọc theo ngày vào bãi.");
+        dateBasis.setForeground(Theme.TEXT_MUTED);
+        top.add(dateBasis, BorderLayout.SOUTH);
         add(top, BorderLayout.NORTH);
 
         Theme.styleTable(table);

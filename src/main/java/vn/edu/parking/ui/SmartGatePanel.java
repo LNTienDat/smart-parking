@@ -9,6 +9,7 @@ import vn.edu.parking.model.VehicleType;
 import vn.edu.parking.service.AnprSimulatorService;
 import vn.edu.parking.service.AuthService;
 import vn.edu.parking.service.ParkingService;
+import vn.edu.parking.service.FeeChangedException;
 import vn.edu.parking.util.FormatUtil;
 import vn.edu.parking.util.QrCodeUtil;
 
@@ -59,7 +60,7 @@ public class SmartGatePanel extends JPanel {
     private FeeBreakdown currentBreakdown;
     private List<ParkingSpot> cachedSpots = List.of();
     private Integer pendingManualSpotId;
-    private String lastAutoSyncedPlate = "";
+    private boolean refreshingOutChoices;
 
     public SmartGatePanel(ParkingService parkingService, AuthService authService, Runnable onDataChanged) {
         this.parkingService = parkingService;
@@ -154,12 +155,7 @@ public class SmartGatePanel extends JPanel {
         form.add(boldLabel("Loại xe:"), c);
         c.gridx = 1; c.weightx = 1;
         typeInCombo.setFont(Theme.FONT_BODY);
-        typeInCombo.addActionListener(e -> {
-            populateSpotChoices();
-            if (plateLookupDebounceTimer != null) {
-                plateLookupDebounceTimer.restart();
-            }
-        });
+        typeInCombo.addActionListener(e -> populateSpotChoices());
         form.add(typeInCombo, c);
 
         c.gridx = 0; c.gridy = 3; c.weightx = 0;
@@ -216,9 +212,12 @@ public class SmartGatePanel extends JPanel {
         quickRow.add(boldLabel("Hoặc chọn nhanh:"), BorderLayout.WEST);
         parkedQuickCombo.setFont(Theme.FONT_BODY);
         parkedQuickCombo.addActionListener(e -> {
+            if (refreshingOutChoices) return;
             Object sel = parkedQuickCombo.getSelectedItem();
             if (sel instanceof SessionChoice sc && sc.session != null) {
                 selectSessionForCheckout(sc.session);
+            } else {
+                clearCheckout("Chọn xe hoặc nhập biển số / mã vé để tính phí.");
             }
         });
         quickRow.add(parkedQuickCombo, BorderLayout.CENTER);
@@ -255,6 +254,7 @@ public class SmartGatePanel extends JPanel {
         payRow.setMaximumSize(new Dimension(2000, 74));
         payRow.add(boldLabel("Phương thức thanh toán:"));
         paymentMethodCombo.setFont(Theme.FONT_BODY);
+        paymentMethodCombo.setToolTipText("QR chuyển khoản hiện là mô phỏng; chưa kết nối ngân hàng hoặc xác nhận tiền vào.");
         paymentMethodCombo.addActionListener(e -> updatePaymentQrVisibility());
         payRow.add(paymentMethodCombo);
 
@@ -278,18 +278,27 @@ public class SmartGatePanel extends JPanel {
         this.cachedSpots = spots != null ? spots : List.of();
         populateSpotChoices();
 
-        SessionChoice prev = (SessionChoice) parkedQuickCombo.getSelectedItem();
-        Long prevId = (prev != null && prev.session != null) ? prev.session.getId() : null;
-
-        parkedQuickCombo.removeAllItems();
-        parkedQuickCombo.addItem(new SessionChoice(null, "-- Chọn xe đang trong bãi (" + parkedSessions.size() + ") --"));
-        for (ParkingSession s : parkedSessions) {
-            String label = s.getPlate() + "  |  Ô " + s.getSpotCode() + "  |  " + FormatUtil.shortDateTime(s.getCheckin());
-            SessionChoice item = new SessionChoice(s, label);
-            parkedQuickCombo.addItem(item);
-            if (prevId != null && prevId.equals(s.getId())) {
-                parkedQuickCombo.setSelectedItem(item);
+        Long prevId = selectedOutSession != null ? selectedOutSession.getId() : null;
+        ParkingSession latest = null;
+        refreshingOutChoices = true;
+        try {
+            parkedQuickCombo.removeAllItems();
+            parkedQuickCombo.addItem(new SessionChoice(null, "-- Chọn xe đang trong bãi (" + parkedSessions.size() + ") --"));
+            for (ParkingSession s : parkedSessions) {
+                String label = s.getPlate() + "  |  Ô " + s.getSpotCode() + "  |  " + FormatUtil.shortDateTime(s.getCheckin());
+                SessionChoice item = new SessionChoice(s, label);
+                parkedQuickCombo.addItem(item);
+                if (prevId != null && prevId.equals(s.getId())) {
+                    latest = s;
+                    parkedQuickCombo.setSelectedItem(item);
+                }
             }
+        } finally {
+            refreshingOutChoices = false;
+        }
+        if (prevId != null) {
+            if (latest != null) selectSessionForCheckout(latest);
+            else clearCheckout("Lượt gửi đã kết thúc. Vui lòng chọn xe khác.");
         }
     }
 
@@ -309,12 +318,10 @@ public class SmartGatePanel extends JPanel {
     }
 
     private void populateSpotChoices() {
-        Integer desiredId = pendingManualSpotId;
-        if (desiredId == null && spotInCombo.getSelectedItem() instanceof SpotChoice prev && prev.spot != null) {
-            desiredId = prev.spot.getId();
-        }
-
         VehicleType selectedType = (VehicleType) typeInCombo.getSelectedItem();
+        SpotChoice previous = (SpotChoice) spotInCombo.getSelectedItem();
+        Integer selectedId = pendingManualSpotId != null ? pendingManualSpotId
+                : (previous != null && previous.spot != null ? previous.spot.getId() : null);
         spotInCombo.removeAllItems();
         spotInCombo.addItem(new SpotChoice(null, "Tự động chọn chỗ trống tối ưu"));
         SpotChoice toSelect = null;
@@ -323,7 +330,7 @@ public class SmartGatePanel extends JPanel {
                 String tag = s.getStatus() == SpotStatus.RESERVED ? " [Đặt trước]" : "";
                 SpotChoice item = new SpotChoice(s, s.getCode() + " (" + s.getZone() + ")" + tag);
                 spotInCombo.addItem(item);
-                if (desiredId != null && desiredId.equals(s.getId())) {
+                if (selectedId != null && selectedId.equals(s.getId())) {
                     toSelect = item;
                 }
             }
@@ -392,22 +399,10 @@ public class SmartGatePanel extends JPanel {
                 try {
                     MonthlyPass pass = get();
                     if (pass != null) {
-                        if (!plate.equals(lastAutoSyncedPlate)) {
-                            lastAutoSyncedPlate = plate;
-                            if (typeInCombo.getSelectedItem() != pass.getVehicleType()) {
-                                typeInCombo.setSelectedItem(pass.getVehicleType());
-                            }
-                        }
-                        if (typeInCombo.getSelectedItem() == pass.getVehicleType()) {
-                            String spotText = pass.getAssignedSpotCode() != null ? (" | Ô cố định: " + pass.getAssignedSpotCode()) : "";
-                            monthlyBadge.setText("✓ Khách VÉ THÁNG (" + pass.getOwnerName() + ") - HSD: " + FormatUtil.date(pass.getEndDate()) + spotText);
-                            monthlyBadge.setForeground(Theme.SUCCESS);
-                        } else {
-                            monthlyBadge.setText("⚠ Vé tháng chỉ áp dụng cho " + pass.getVehicleType().getLabel() + " — loại xe đang chọn sẽ tính vé lượt!");
-                            monthlyBadge.setForeground(Theme.WARNING);
-                        }
+                        String spotText = pass.getAssignedSpotCode() != null ? (" | Ô cố định: " + pass.getAssignedSpotCode()) : "";
+                        monthlyBadge.setText("✓ Khách VÉ THÁNG (" + pass.getOwnerName() + ") - HSD: " + FormatUtil.date(pass.getEndDate()) + spotText);
+                        monthlyBadge.setForeground(Theme.SUCCESS);
                     } else {
-                        lastAutoSyncedPlate = "";
                         monthlyBadge.setText("Khách vãng lai (Tính phí theo lượt giờ)");
                         monthlyBadge.setForeground(Theme.PRIMARY);
                     }
@@ -455,15 +450,33 @@ public class SmartGatePanel extends JPanel {
             }
             selectSessionForCheckout(s);
         } catch (Exception ex) {
+            clearCheckout("Không thể tra cứu xe. Vui lòng thử lại.");
             Theme.showError(this, ex.getMessage());
         }
     }
 
     private void selectSessionForCheckout(ParkingSession s) {
         try {
-            this.selectedOutSession = s;
             LocalDateTime now = LocalDateTime.now();
-            this.currentBreakdown = parkingService.previewFee(s, now);
+            showCheckoutQuote(s, parkingService.previewFee(s, now), now);
+        } catch (Exception ex) {
+            clearCheckout("Không thể tính phí. Vui lòng tra cứu lại xe.");
+            Theme.showError(this, ex.getMessage());
+        }
+    }
+
+    private void clearCheckout(String message) {
+        selectedOutSession = null;
+        currentBreakdown = null;
+        checkoutBtn.setEnabled(false);
+        outInfoLabel.setText(message);
+        outFeeLabel.setText("0 đ");
+        paymentQrLabel.setVisible(false);
+    }
+
+    private void showCheckoutQuote(ParkingSession s, FeeBreakdown quote, LocalDateTime now) {
+            this.selectedOutSession = s;
+            this.currentBreakdown = quote;
 
             String ticket = s.getTicketCode() != null ? s.getTicketCode() : ("SP-" + s.getId());
             outInfoLabel.setText("<html>"
@@ -488,9 +501,6 @@ public class SmartGatePanel extends JPanel {
             }
             checkoutBtn.setEnabled(true);
             updatePaymentQrVisibility();
-        } catch (Exception ex) {
-            Theme.showError(this, ex.getMessage());
-        }
     }
 
     private void updatePaymentQrVisibility() {
@@ -516,7 +526,7 @@ public class SmartGatePanel extends JPanel {
         try {
             String method = (String) paymentMethodCombo.getSelectedItem();
             ParkingService.CheckOutResult res = parkingService.checkOut(
-                    selectedOutSession.getId(), method, authService.getCurrentUsername()
+                    selectedOutSession.getId(), method, authService.getCurrentUsername(), currentBreakdown.finalFee()
             );
 
             openExitBarrierTemporarily();
@@ -530,6 +540,10 @@ public class SmartGatePanel extends JPanel {
 
             onDataChanged.run();
             TicketReceiptDialog.showExitReceipt(SwingUtilities.getWindowAncestor(this), res.session(), res.breakdown());
+        } catch (FeeChangedException ex) {
+            showCheckoutQuote(ex.getSession(), ex.getBreakdown(), LocalDateTime.now());
+            Theme.showInfo(this, "Phí mới: " + FormatUtil.money(ex.getBreakdown().finalFee())
+                    + ". Giao dịch chưa được ghi nhận. Vui lòng kiểm tra và bấm xác nhận lại.");
         } catch (Exception ex) {
             Theme.showError(this, ex.getMessage());
         }

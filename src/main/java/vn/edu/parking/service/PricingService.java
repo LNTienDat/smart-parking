@@ -3,6 +3,7 @@ package vn.edu.parking.service;
 import vn.edu.parking.model.FeeBreakdown;
 import vn.edu.parking.model.PricingRule;
 import vn.edu.parking.util.FormatUtil;
+import vn.edu.parking.util.Amounts;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -17,8 +18,10 @@ public class PricingService {
         if (in == null || out == null || out.isBefore(in)) {
             throw new IllegalArgumentException("Thời gian vào/ra không hợp lệ.");
         }
-        long totalSeconds = Math.max(1, Duration.between(in, out).getSeconds());
-        long totalMinutes = (totalSeconds + 59) / 60;
+        Duration duration = Duration.between(in, out);
+        long wholeMinutes = duration.toMinutes();
+        long totalMinutes = Math.max(1, wholeMinutes
+                + (duration.compareTo(Duration.ofMinutes(wholeMinutes)) > 0 ? 1 : 0));
 
         if (isMonthlyPass) {
             return new FeeBreakdown(
@@ -33,7 +36,7 @@ public class PricingService {
             );
         }
 
-        if (rule.getFreeMinutes() > 0 && totalSeconds <= rule.getFreeMinutes() * 60L) {
+        if (rule.getFreeMinutes() > 0 && totalMinutes <= rule.getFreeMinutes()) {
             return new FeeBreakdown(
                     totalMinutes,
                     0,
@@ -46,17 +49,17 @@ public class PricingService {
             );
         }
 
-        long billableHours = Math.max(1, (totalSeconds + 3599) / 3600);
-        long baseFee = billableHours * rule.getHourlyRate();
+        long billableHours = Math.max(1, (totalMinutes + 59) / 60);
+        long baseFee = Amounts.multiply(billableHours, rule.getHourlyRate());
 
         long nights = Math.max(0, ChronoUnit.DAYS.between(in.toLocalDate(), out.toLocalDate()));
-        long overnightFee = nights * Math.max(0, rule.getOvernightSurcharge());
+        long overnightFee = Amounts.multiply(nights, Math.max(0, rule.getOvernightSurcharge()));
 
-        long total = baseFee + overnightFee;
+        long total = Amounts.add(baseFee, overnightFee);
         boolean capApplied = false;
         if (rule.getDailyCap() > 0) {
             long days = Math.max(1, (billableHours + 23) / 24);
-            long maxAllowed = days * rule.getDailyCap();
+            long maxAllowed = Amounts.multiply(days, rule.getDailyCap());
             if (total > maxAllowed) {
                 total = maxAllowed;
                 capApplied = true;

@@ -14,6 +14,24 @@ class PricingServiceTest {
     private final PricingService service = new PricingService();
 
     @Test
+    void chargesNextHourAsSoonAsBoundaryIsExceeded() {
+        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 5_000, 0, 10_000, 50_000, 120_000);
+        LocalDateTime in = LocalDateTime.of(2026, 11, 17, 8, 0);
+        assertEquals(5_000, service.calculate(in, in.plusHours(1), rule, false).finalFee());
+        assertEquals(10_000, service.calculate(in, in.plusHours(1).plusNanos(1), rule, false).finalFee());
+        assertEquals(10_000, service.calculate(in, in.plusHours(1).plusSeconds(59), rule, false).finalFee());
+    }
+
+    @Test
+    void freePeriodEndsImmediatelyAfterItsExactBoundary() {
+        PricingRule rule = new PricingRule(VehicleType.ELECTRIC, 3_000, 15, 5_000, 35_000, 80_000);
+        LocalDateTime in = LocalDateTime.of(2026, 11, 17, 9, 0);
+        assertEquals(0, service.calculate(in, in.plusMinutes(15), rule, false).finalFee());
+        assertEquals(3_000, service.calculate(in, in.plusMinutes(15).plusNanos(1), rule, false).finalFee());
+        assertEquals(3_000, service.calculate(in, in.plusMinutes(15).plusSeconds(59), rule, false).finalFee());
+    }
+
+    @Test
     void roundsUpToFullHourAndAppliesMinimumOneHour() {
         PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 5_000, 0, 10_000, 50_000, 120_000);
         LocalDateTime in = LocalDateTime.of(2026, 11, 17, 8, 0);
@@ -25,13 +43,6 @@ class PricingServiceTest {
         FeeBreakdown f2 = service.calculate(in, in.plusMinutes(61), rule, false);
         assertEquals(2, f2.billableHours());
         assertEquals(10_000, f2.finalFee());
-
-        // 60 phút 59 giây phải tính 2 giờ; đúng 60 phút 00 giây tính 1 giờ
-        FeeBreakdown exactHour = service.calculate(in, in.plusSeconds(3600), rule, false);
-        assertEquals(1, exactHour.billableHours());
-        FeeBreakdown overHourBySeconds = service.calculate(in, in.plusMinutes(60).plusSeconds(59), rule, false);
-        assertEquals(2, overHourBySeconds.billableHours());
-        assertEquals(10_000, overHourBySeconds.finalFee());
     }
 
     @Test
@@ -41,9 +52,6 @@ class PricingServiceTest {
 
         FeeBreakdown free = service.calculate(in, in.plusMinutes(15), rule, false);
         assertEquals(0, free.finalFee());
-
-        FeeBreakdown overByOneSecond = service.calculate(in, in.plusMinutes(15).plusSeconds(1), rule, false);
-        assertEquals(3_000, overByOneSecond.finalFee());
 
         FeeBreakdown paid = service.calculate(in, in.plusMinutes(16), rule, false);
         assertEquals(3_000, paid.finalFee());
