@@ -97,7 +97,7 @@ public final class ChartPanels {
                 if (val > 0) {
                     String valLabel = val >= 1_000_000
                             ? String.format("%.1ftr", val / 1_000_000.0)
-                            : (val / 1_000) + "k";
+                            : (val >= 1_000 ? (val / 1_000) + "k" : val + "đ");
                     g2.setColor(Theme.TEXT_PRIMARY);
                     g2.setFont(new Font("Segoe UI", Font.BOLD, 11));
                     FontMetrics fm = g2.getFontMetrics();
@@ -154,6 +154,9 @@ public final class ChartPanels {
 
             int[] values = {occupied, reserved, available, maintenance};
             Color[] colors = {Theme.DANGER, Theme.WARNING, Theme.SUCCESS, new Color(148, 163, 184)};
+
+            g2.setColor(Theme.BORDER);
+            g2.fillOval(cx, cy, diameter, diameter);
 
             double startAngle = 90;
             for (int i = 0; i < values.length; i++) {

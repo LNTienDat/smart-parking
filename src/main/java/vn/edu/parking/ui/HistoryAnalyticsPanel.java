@@ -140,7 +140,9 @@ public class HistoryAnalyticsPanel extends JPanel {
                     : ("Đã lấy".equals(stStr) ? "COMPLETED" : "ALL");
 
             currentRows = parkingService.searchHistory(from, to, vt, stCode, keywordField.getText());
-            long passRevenue = parkingService.getMonthlyPassPaymentRevenue(from, to, vt, keywordField.getText());
+            long passRevenue = "PARKED".equals(stCode)
+                    ? 0L
+                    : parkingService.getMonthlyPassPaymentRevenue(from, to, vt, keywordField.getText());
             model.setRowCount(0);
 
             int parkedCnt = 0;

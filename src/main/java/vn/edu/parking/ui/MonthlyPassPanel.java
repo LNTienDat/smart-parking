@@ -92,10 +92,24 @@ public class MonthlyPassPanel extends JPanel {
 
     public void reloadPasses() {
         try {
+            Integer selectedId = null;
+            int selVr = table.getSelectedRow();
+            if (selVr >= 0) {
+                int selMr = table.convertRowIndexToModel(selVr);
+                if (selMr >= 0 && selMr < passes.size()) {
+                    selectedId = passes.get(selMr).getId();
+                }
+            }
+
             passes = monthlyPassDao.findAll(searchField.getText());
             model.setRowCount(0);
             LocalDate today = LocalDate.now();
-            for (MonthlyPass p : passes) {
+            int rowToSelect = -1;
+            for (int i = 0; i < passes.size(); i++) {
+                MonthlyPass p = passes.get(i);
+                if (selectedId != null && selectedId.equals(p.getId())) {
+                    rowToSelect = i;
+                }
                 String status;
                 if (!p.isActive()) {
                     status = "Đã khóa";
@@ -120,6 +134,12 @@ public class MonthlyPassPanel extends JPanel {
                         status
                 });
             }
+            if (rowToSelect >= 0) {
+                int vr = table.convertRowIndexToView(rowToSelect);
+                if (vr >= 0) {
+                    table.setRowSelectionInterval(vr, vr);
+                }
+            }
         } catch (Exception ex) {
             Theme.showError(this, ex.getMessage());
         }
@@ -141,6 +161,21 @@ public class MonthlyPassPanel extends JPanel {
         JTextField phoneF = new JTextField(14);
         JSpinner monthsSpin = new JSpinner(new SpinnerNumberModel(1, 1, 24, 1));
         JComboBox<SpotChoice> spotC = new JComboBox<>();
+        JLabel pricePreview = new JLabel("—");
+        pricePreview.setFont(Theme.FONT_SUBTITLE);
+        pricePreview.setForeground(Theme.PRIMARY);
+
+        Runnable updatePrice = () -> {
+            try {
+                VehicleType vt = (VehicleType) typeC.getSelectedItem();
+                var rule = parkingService.getPricingRules().get(vt);
+                int m = (int) monthsSpin.getValue();
+                if (rule != null) {
+                    pricePreview.setText(FormatUtil.money(rule.getMonthlyPrice() * m));
+                }
+            } catch (Exception ignored) {
+            }
+        };
 
         Runnable refillSpots = () -> {
             VehicleType vt = (VehicleType) typeC.getSelectedItem();
@@ -151,17 +186,20 @@ public class MonthlyPassPanel extends JPanel {
                     spotC.addItem(new SpotChoice(s.getId(), s.getCode() + " (" + s.getZone() + ")"));
                 }
             }
+            updatePrice.run();
         };
         typeC.addActionListener(e -> refillSpots.run());
+        monthsSpin.addChangeListener(e -> updatePrice.run());
         refillSpots.run();
 
-        JPanel p = new JPanel(new GridLayout(6, 2, 8, 8));
+        JPanel p = new JPanel(new GridLayout(7, 2, 8, 8));
         p.add(new JLabel("Biển số xe:")); p.add(plateF);
         p.add(new JLabel("Loại xe:")); p.add(typeC);
         p.add(new JLabel("Họ tên chủ xe:")); p.add(ownerF);
         p.add(new JLabel("Số điện thoại:")); p.add(phoneF);
         p.add(new JLabel("Số tháng đăng ký:")); p.add(monthsSpin);
         p.add(new JLabel("Gán ô đỗ cố định:")); p.add(spotC);
+        p.add(new JLabel("Thành tiền dự kiến:")); p.add(pricePreview);
 
         int res = JOptionPane.showConfirmDialog(this, p, "Đăng ký vé tháng mới",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
@@ -193,11 +231,28 @@ public class MonthlyPassPanel extends JPanel {
             return;
         }
         JSpinner monthsSpin = new JSpinner(new SpinnerNumberModel(1, 1, 24, 1));
-        JPanel p = new JPanel(new GridLayout(2, 2, 8, 8));
+        JLabel pricePreview = new JLabel("—");
+        pricePreview.setFont(Theme.FONT_SUBTITLE);
+        pricePreview.setForeground(Theme.PRIMARY);
+        Runnable updateRenewPrice = () -> {
+            try {
+                var rule = parkingService.getPricingRules().get(pass.getVehicleType());
+                if (rule != null) {
+                    pricePreview.setText(FormatUtil.money(rule.getMonthlyPrice() * (int) monthsSpin.getValue()));
+                }
+            } catch (Exception ignored) {
+            }
+        };
+        monthsSpin.addChangeListener(e -> updateRenewPrice.run());
+        updateRenewPrice.run();
+
+        JPanel p = new JPanel(new GridLayout(3, 2, 8, 8));
         p.add(new JLabel("Biển số:"));
         p.add(new JLabel(pass.getPlate() + " (" + pass.getOwnerName() + ")"));
         p.add(new JLabel("Gia hạn thêm (tháng):"));
         p.add(monthsSpin);
+        p.add(new JLabel("Phí gia hạn dự kiến:"));
+        p.add(pricePreview);
 
         if (JOptionPane.showConfirmDialog(this, p, "Gia hạn vé tháng", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
             try {

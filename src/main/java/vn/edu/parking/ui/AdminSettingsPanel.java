@@ -94,10 +94,13 @@ public class AdminSettingsPanel extends JPanel {
         wrap.add(note, BorderLayout.CENTER);
         card.add(wrap, BorderLayout.CENTER);
 
-        JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         footer.setOpaque(false);
+        JButton reloadBtn = Theme.secondaryButton("Khôi phục từ CSDL");
+        reloadBtn.addActionListener(e -> reloadAll());
         JButton saveBtn = Theme.button("Lưu cấu hình bảng giá", Theme.PRIMARY);
         saveBtn.addActionListener(e -> savePricing());
+        footer.add(reloadBtn);
         footer.add(saveBtn);
         card.add(footer, BorderLayout.SOUTH);
         return card;
@@ -167,9 +170,23 @@ public class AdminSettingsPanel extends JPanel {
     /** Làm mới định kỳ không ghi đè bảng giá quản trị viên đang nhập. */
     public void refreshAccounts() {
         try {
+            Integer selectedId = null;
+            int selVr = userTable.getSelectedRow();
+            if (selVr >= 0) {
+                int selMr = userTable.convertRowIndexToModel(selVr);
+                if (selMr >= 0 && selMr < users.size()) {
+                    selectedId = users.get(selMr).getId();
+                }
+            }
+
             users = authService.listUsers();
             userModel.setRowCount(0);
-            for (UserAccount u : users) {
+            int rowToSelect = -1;
+            for (int i = 0; i < users.size(); i++) {
+                UserAccount u = users.get(i);
+                if (selectedId != null && selectedId.equals(u.getId())) {
+                    rowToSelect = i;
+                }
                 userModel.addRow(new Object[]{
                         u.getId(),
                         u.getUsername(),
@@ -178,6 +195,12 @@ public class AdminSettingsPanel extends JPanel {
                         u.isActive() ? "Đang hoạt động" : "Đã khóa",
                         FormatUtil.dateTime(u.getCreatedAt())
                 });
+            }
+            if (rowToSelect >= 0) {
+                int vr = userTable.convertRowIndexToView(rowToSelect);
+                if (vr >= 0) {
+                    userTable.setRowSelectionInterval(vr, vr);
+                }
             }
             reloadAuditLogs();
         } catch (Exception ex) {

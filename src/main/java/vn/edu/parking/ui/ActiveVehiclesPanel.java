@@ -109,6 +109,15 @@ public class ActiveVehiclesPanel extends JPanel {
     }
 
     private void applyFilter() {
+        Long selectedId = null;
+        int selVr = table.getSelectedRow();
+        if (selVr >= 0) {
+            int selMr = table.convertRowIndexToModel(selVr);
+            if (selMr >= 0 && selMr < displayedSessions.size()) {
+                selectedId = displayedSessions.get(selMr).getId();
+            }
+        }
+
         String kw = searchField.getText().trim().toUpperCase();
         String typeSel = (String) typeFilter.getSelectedItem();
 
@@ -116,6 +125,7 @@ public class ActiveVehiclesPanel extends JPanel {
         displayedSessions = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
         int overstayCount = 0;
+        int rowToSelect = -1;
 
         for (ParkingSession s : allSessions) {
             if (typeSel != null && !"Tất cả loại xe".equals(typeSel) && !s.getVehicleType().getLabel().equals(typeSel)) {
@@ -141,6 +151,9 @@ public class ActiveVehiclesPanel extends JPanel {
             }
             String durText = FormatUtil.duration(s.getCheckin(), now) + (overstay ? " [Quá 24h]" : "");
             displayedSessions.add(s);
+            if (selectedId != null && selectedId.equals(s.getId())) {
+                rowToSelect = displayedSessions.size() - 1;
+            }
             model.addRow(new Object[]{
                     s.getId(),
                     s.getTicketCode() != null ? s.getTicketCode() : ("SP-" + s.getId()),
@@ -157,6 +170,12 @@ public class ActiveVehiclesPanel extends JPanel {
         summaryLabel.setText("Hiển thị: " + displayedSessions.size() + " xe"
                 + (overstayCount > 0 ? ("  •  Cảnh báo gửi quá 24h: " + overstayCount + " xe") : "  •  Nhấp đúp vào dòng để lấy xe nhanh"));
         summaryLabel.setForeground(overstayCount > 0 ? Theme.WARNING : Theme.TEXT_MUTED);
+        if (rowToSelect >= 0) {
+            int vr = table.convertRowIndexToView(rowToSelect);
+            if (vr >= 0) {
+                table.setRowSelectionInterval(vr, vr);
+            }
+        }
     }
 
     private ParkingSession getSelectedSession() {
