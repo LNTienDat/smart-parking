@@ -81,6 +81,12 @@ public final class DemoDataSeeder {
             insertParked(c, "SP-LIVE-103", "51H-555.66", "Ô tô", "O01", now.minusHours(3).minusMinutes(10), false);
             insertParked(c, "SP-LIVE-104", "51H-886.99", "Ô tô", "O05", now.minusHours(1).minusMinutes(5), true);
             insertParked(c, "SP-LIVE-105", "59MD2-888.11", "Xe điện", "E01", now.minusMinutes(55), false);
+
+            try (Statement s = c.createStatement()) {
+                s.executeUpdate("INSERT INTO monthly_pass_payments(pass_id, amount, paid_at, payment_type) "
+                        + "SELECT m.id, m.fee_paid, CAST(m.start_date AS TIMESTAMP), 'LEGACY' FROM monthly_passes m "
+                        + "WHERE m.fee_paid > 0 AND NOT EXISTS (SELECT 1 FROM monthly_pass_payments p WHERE p.pass_id = m.id)");
+            }
         }
     }
 

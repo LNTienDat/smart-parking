@@ -296,8 +296,8 @@ public class SessionDao {
             ps.setTimestamp(4, startTomorrow);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    stats.setTodayRevenue(rs.getLong(1));
-                    stats.setMonthRevenue(rs.getLong(2));
+                    stats.setTodayRevenue(rs.getLong(1) + sumPassPayments(c, startToday, startTomorrow, null, null));
+                    stats.setMonthRevenue(rs.getLong(2) + sumPassPayments(c, startMonth, startTomorrow, null, null));
                 }
             }
         }
@@ -338,7 +338,58 @@ public class SessionDao {
                 }
             }
         }
+        addPassPaymentRevenue(c, Timestamp.valueOf(start.atStartOfDay()),
+                Timestamp.valueOf(today.plusDays(1).atStartOfDay()), daily);
         stats.setDailyRevenues(daily);
+    }
+
+    public long sumMonthlyPassPaymentRevenue(LocalDate from, LocalDate to, VehicleType type, String keyword) throws SQLException {
+        try (Connection c = factory.getConnection()) {
+            Timestamp start = from == null ? null : Timestamp.valueOf(from.atStartOfDay());
+            Timestamp end = to == null ? null : Timestamp.valueOf(to.plusDays(1).atStartOfDay());
+            return sumPassPayments(c, start, end, type, keyword);
+        }
+    }
+
+    private long sumPassPayments(Connection c, Timestamp from, Timestamp to, VehicleType type, String keyword) throws SQLException {
+        StringBuilder sql = new StringBuilder("SELECT COALESCE(SUM(pp.amount), 0) FROM monthly_pass_payments pp JOIN monthly_passes m ON m.id = pp.pass_id WHERE 1=1");
+        List<Object> params = new ArrayList<>();
+        if (from != null) { sql.append(" AND pp.paid_at >= ?"); params.add(from); }
+        if (to != null) { sql.append(" AND pp.paid_at < ?"); params.add(to); }
+        if (type != null) { sql.append(" AND m.vehicle_type = ?"); params.add(type.getLabel()); }
+        if (keyword != null && !keyword.isBlank()) {
+            sql.append(" AND (" + PlateSql.key("m.plate") + " LIKE ? OR UPPER(m.owner_name) LIKE ? OR COALESCE(m.phone, '') LIKE ?)");
+            String kw = keyword.trim();
+            params.add("%" + FormatUtil.plateKey(kw) + "%");
+            params.add("%" + kw.toUpperCase() + "%");
+            params.add("%" + kw + "%");
+        }
+        try (PreparedStatement ps = c.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                Object value = params.get(i);
+                if (value instanceof Timestamp ts) ps.setTimestamp(i + 1, ts);
+                else ps.setObject(i + 1, value);
+            }
+            try (ResultSet rs = ps.executeQuery()) { return rs.next() ? rs.getLong(1) : 0L; }
+        }
+    }
+
+    private void addPassPaymentRevenue(Connection c, Timestamp from, Timestamp to, Map<LocalDate, Long> daily) throws SQLException {
+        String sql = "SELECT paid_at, amount FROM monthly_pass_payments WHERE paid_at >= ? AND paid_at < ?";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setTimestamp(1, from);
+            ps.setTimestamp(2, to);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Timestamp ts = rs.getTimestamp(1);
+                    if (ts != null) {
+                        LocalDate day = ts.toLocalDateTime().toLocalDate();
+                        long amount = rs.getLong(2);
+                        daily.computeIfPresent(day, (k, v) -> v + amount);
+                    }
+                }
+            }
+        }
     }
 
     private List<ParkingSession> queryList(String sql, List<Object> params) throws SQLException {

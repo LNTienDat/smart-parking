@@ -13,6 +13,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -141,6 +142,17 @@ public class MonthlyPassDao {
             ps.setLong(3, additionalFee);
             ps.setBoolean(4, true);
             ps.setInt(5, passId);
+            ps.executeUpdate();
+        }
+    }
+
+    public void recordPayment(Connection c, int passId, long amount, LocalDateTime paidAt, String paymentType) throws SQLException {
+        String sql = "INSERT INTO monthly_pass_payments(pass_id, amount, paid_at, payment_type) VALUES(?, ?, ?, ?)";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, passId);
+            ps.setLong(2, amount);
+            ps.setTimestamp(3, java.sql.Timestamp.valueOf(paidAt));
+            ps.setString(4, paymentType);
             ps.executeUpdate();
         }
     }

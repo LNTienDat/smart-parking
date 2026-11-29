@@ -274,6 +274,7 @@ public class ParkingService {
             pass.setFeePaid(Amounts.multiply(rule.getMonthlyPrice(), months));
             validatePassReservation(c, pass);
             int createdId = monthlyPassDao.createPass(c, pass);
+            monthlyPassDao.recordPayment(c, createdId, pass.getFeePaid(), LocalDateTime.now(clock), "REGISTER");
             if (assignedSpotId != null) {
                 spotDao.synchronizeReservations(c, LocalDate.now(clock), assignedSpotId);
             }
@@ -295,12 +296,22 @@ public class ParkingService {
             Amounts.add(current.getFeePaid(), fee);
             LocalDate today = LocalDate.now(clock);
             LocalDate baseStart = current.getEndDate().isBefore(today) ? today : current.getStartDate();
-            LocalDate end = current.getEndDate().isBefore(today)
-                    ? today.plusMonths(months).minusDays(1) : current.getEndDate().plusMonths(months);
+            LocalDate end;
+            if (current.getEndDate().isBefore(today)) {
+                end = today.plusMonths(months).minusDays(1);
+            } else {
+                LocalDate oldEnd = current.getEndDate();
+                end = oldEnd.plusMonths(months);
+                // Preserve the monthly boundary for end-of-month passes (e.g. Feb 28 -> Mar 31).
+                if (oldEnd.getDayOfMonth() == oldEnd.lengthOfMonth()) {
+                    end = end.withDayOfMonth(end.lengthOfMonth());
+                }
+            }
             current.setStartDate(baseStart);
             current.setEndDate(end);
             validatePassReservation(c, current);
             monthlyPassDao.renewPass(c, current.getId(), baseStart, end, fee);
+            monthlyPassDao.recordPayment(c, current.getId(), fee, LocalDateTime.now(clock), "RENEW");
             if (current.getAssignedSpotId() != null) {
                 spotDao.synchronizeReservations(c, today, current.getAssignedSpotId());
             }
@@ -313,6 +324,10 @@ public class ParkingService {
     public DashboardStats getDashboardStats() throws SQLException {
         synchronizeReservations();
         return sessionDao.loadDashboardStats();
+    }
+
+    public long getMonthlyPassPaymentRevenue(LocalDate from, LocalDate to, VehicleType type, String keyword) throws SQLException {
+        return sessionDao.sumMonthlyPassPaymentRevenue(from, to, type, keyword);
     }
 
     public List<ParkingSpot> getAllSpots() throws SQLException {

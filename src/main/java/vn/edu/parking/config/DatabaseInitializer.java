@@ -31,6 +31,7 @@ public class DatabaseInitializer {
             } else {
                 initH2Schema(c);
             }
+            backfillMonthlyPassPayments(c);
             initializeWriteMutex(c);
             ensureUniqueTickets(c);
             seedSpotsIfNeeded(c);
@@ -152,6 +153,8 @@ public class DatabaseInitializer {
                         created_at DATETIME2 NOT NULL DEFAULT GETDATE()
                     )
                     """);
+            s.execute("IF OBJECT_ID('monthly_pass_payments','U') IS NULL CREATE TABLE monthly_pass_payments (id BIGINT IDENTITY(1,1) PRIMARY KEY, pass_id INT NOT NULL REFERENCES monthly_passes(id), amount BIGINT NOT NULL, paid_at DATETIME2 NOT NULL, payment_type VARCHAR(20) NOT NULL)");
+            s.execute("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='idx_monthly_pass_payments_paid_at' AND object_id=OBJECT_ID('monthly_pass_payments')) CREATE INDEX idx_monthly_pass_payments_paid_at ON monthly_pass_payments(paid_at)");
         }
 
         migrateLegacySqlServerColumns(c);
@@ -288,6 +291,27 @@ public class DatabaseInitializer {
                         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                     )
                     """);
+            s.execute("""
+                    CREATE TABLE IF NOT EXISTS monthly_pass_payments (
+                        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                        pass_id INT NOT NULL REFERENCES monthly_passes(id),
+                        amount BIGINT NOT NULL,
+                        paid_at TIMESTAMP NOT NULL,
+                        payment_type VARCHAR(20) NOT NULL
+                    )
+                    """);
+            s.execute("CREATE INDEX IF NOT EXISTS idx_monthly_pass_payments_paid_at ON monthly_pass_payments(paid_at)");
+        }
+    }
+
+    private void backfillMonthlyPassPayments(Connection c) throws SQLException {
+        // Legacy rows store only cumulative fees. Record that amount at the pass start date once.
+        String timestampCast = factory.isSqlServer() ? "DATETIME2" : "TIMESTAMP";
+        String sql = "INSERT INTO monthly_pass_payments(pass_id, amount, paid_at, payment_type) "
+                + "SELECT m.id, m.fee_paid, CAST(m.start_date AS " + timestampCast + "), 'LEGACY' FROM monthly_passes m "
+                + "WHERE m.fee_paid > 0 AND NOT EXISTS (SELECT 1 FROM monthly_pass_payments p WHERE p.pass_id = m.id)";
+        try (Statement s = c.createStatement()) {
+            s.executeUpdate(sql);
         }
     }
 

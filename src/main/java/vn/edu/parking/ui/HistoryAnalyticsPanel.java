@@ -140,6 +140,7 @@ public class HistoryAnalyticsPanel extends JPanel {
                     : ("Đã lấy".equals(stStr) ? "COMPLETED" : "ALL");
 
             currentRows = parkingService.searchHistory(from, to, vt, stCode, keywordField.getText());
+            long passRevenue = parkingService.getMonthlyPassPaymentRevenue(from, to, vt, keywordField.getText());
             model.setRowCount(0);
 
             int parkedCnt = 0;
@@ -179,9 +180,10 @@ public class HistoryAnalyticsPanel extends JPanel {
             }
 
             statsLabel.setText(String.format(
-                    "Lượt: %d (Đang gửi: %d, Đã lấy: %d)  |  Tiền mặt: %s  |  QR: %s  |  Tổng: %s",
+                    "Lượt: %d (Đang gửi: %d, Đã lấy: %d)  |  Tiền mặt: %s  |  QR: %s  |  Vé tháng: %s  |  Tổng: %s",
                     currentRows.size(), parkedCnt, completedCnt,
-                    FormatUtil.money(cashRevenue), FormatUtil.money(qrRevenue), FormatUtil.money(totalRevenue)
+                    FormatUtil.money(cashRevenue), FormatUtil.money(qrRevenue), FormatUtil.money(passRevenue),
+                    FormatUtil.money(totalRevenue + passRevenue)
             ));
         } catch (Exception ex) {
             Theme.showError(this, ex.getMessage());
