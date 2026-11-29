@@ -163,8 +163,7 @@ public class ParkingService {
         try (Connection c = factory.getConnection()) {
             PricingRule rule = pricingDao.findByType(c, session.getVehicleType());
             MonthlyPass pass = monthlyPassDao.findActivePassForPlate(c, session.getPlate(), atTime.toLocalDate());
-            boolean isPass = session.isMonthlyPass()
-                    || (pass != null && pass.getVehicleType() == session.getVehicleType());
+            boolean isPass = pass != null && pass.getVehicleType() == session.getVehicleType();
             return pricingService.calculate(session.getCheckin(), atTime, rule, isPass);
         }
     }
@@ -188,8 +187,7 @@ public class ParkingService {
                 }
 
                 MonthlyPass activePass = monthlyPassDao.findActivePassForPlate(c, session.getPlate(), now.toLocalDate());
-                boolean isMonthly = session.isMonthlyPass()
-                        || (activePass != null && activePass.getVehicleType() == session.getVehicleType());
+                boolean isMonthly = activePass != null && activePass.getVehicleType() == session.getVehicleType();
                 PricingRule rule = pricingDao.findByType(c, session.getVehicleType());
                 FeeBreakdown breakdown = pricingService.calculate(session.getCheckin(), now, rule, isMonthly);
                 if (expectedFee != null && expectedFee.longValue() != breakdown.finalFee()) {
@@ -300,12 +298,7 @@ public class ParkingService {
             if (current.getEndDate().isBefore(today)) {
                 end = today.plusMonths(months).minusDays(1);
             } else {
-                LocalDate oldEnd = current.getEndDate();
-                end = oldEnd.plusMonths(months);
-                // Preserve the monthly boundary for end-of-month passes (e.g. Feb 28 -> Mar 31).
-                if (oldEnd.getDayOfMonth() == oldEnd.lengthOfMonth()) {
-                    end = end.withDayOfMonth(end.lengthOfMonth());
-                }
+                end = extendPassEndDate(baseStart, current.getEndDate(), months);
             }
             current.setStartDate(baseStart);
             current.setEndDate(end);
@@ -471,6 +464,16 @@ public class ParkingService {
 
     private <T> T inTransaction(SqlWork<T> work) throws SQLException {
         return factory.inWriteTransaction(work::run);
+    }
+
+    private static LocalDate extendPassEndDate(LocalDate startDate, LocalDate oldEnd, int addMonths) {
+        long approx = java.time.temporal.ChronoUnit.MONTHS.between(startDate, oldEnd.plusDays(1));
+        for (long m = Math.max(1, approx); m <= approx + 2; m++) {
+            if (startDate.plusMonths(m).minusDays(1).equals(oldEnd)) {
+                return startDate.plusMonths(m + addMonths).minusDays(1);
+            }
+        }
+        return oldEnd.plusDays(1).plusMonths(addMonths).minusDays(1);
     }
 
     private String generateTicketCode(LocalDateTime now) {

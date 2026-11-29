@@ -251,4 +251,44 @@ class ParkingRegressionTest {
             }
         });
     }
+
+    @Test
+    void febFirstOneMonthPlusOneMonthRenewalMatchesTwoMonths() throws Exception {
+        LocalDate feb1 = LocalDate.of(2026, 2, 1);
+        service.registerMonthlyPass("51H-700.01", VehicleType.CAR, "A", "", feb1, 1, null, "admin");
+        MonthlyPass pass = passes.findAll("51H70001").get(0);
+        assertEquals(LocalDate.of(2026, 2, 28), pass.getEndDate());
+
+        // Bất kể ngày hiện tại là ngày nào nếu vé chưa hết hạn tại thời điểm gia hạn, test bằng clock ở 2026-02-15
+        java.time.Clock febClock = java.time.Clock.fixed(
+                LocalDateTime.of(2026, 2, 15, 10, 0).atZone(java.time.ZoneId.systemDefault()).toInstant(),
+                java.time.ZoneId.systemDefault());
+        var febService = new ParkingService(factory, spots, new SessionDao(factory), new PricingDao(factory),
+                passes, new AuditLogDao(factory), new PricingService(), febClock);
+        febService.renewMonthlyPass(pass, 1, "admin");
+        MonthlyPass renewed = passes.findAll("51H70001").get(0);
+        assertEquals(LocalDate.of(2026, 3, 31), renewed.getEndDate());
+    }
+
+    @Test
+    void lockedOrExpiredMonthlyPassIsChargedOnCheckoutEvenIfValidAtCheckin() throws Exception {
+        MonthlyPass pass = register("51H-700.02", VehicleType.CAR, null);
+        var in = service.checkIn("51H-700.02", VehicleType.CAR, null, "admin", "").session();
+        assertTrue(in.isMonthlyPass());
+
+        // Trường hợp 1: Vé bị khóa sau khi xe đã vào bãi -> lúc ra phải thu phí vé lượt
+        service.toggleMonthlyPassActive(pass, false, "admin");
+        assertFalse(service.previewFee(in, LocalDateTime.now()).monthlyPassApplied());
+        var outLocked = service.checkOut(in.getId(), "Tiền mặt", "admin").session();
+        assertEquals(20_000, outLocked.getFee());
+        assertFalse(outLocked.isMonthlyPass());
+
+        // Trường hợp 2: Vé hết hạn sau khi xe đã vào bãi -> lúc ra phải thu phí vé lượt
+        MonthlyPass pass2 = register("51H-700.03", VehicleType.MOTORBIKE, null);
+        var in2 = service.checkIn("51H-700.03", VehicleType.MOTORBIKE, null, "admin", "").session();
+        sql("UPDATE monthly_passes SET start_date = DATE '2020-01-01', end_date = DATE '2020-01-31' WHERE id = " + pass2.getId());
+        var outExpired = service.checkOut(in2.getId(), "Tiền mặt", "admin").session();
+        assertEquals(5_000, outExpired.getFee());
+        assertFalse(outExpired.isMonthlyPass());
+    }
 }
