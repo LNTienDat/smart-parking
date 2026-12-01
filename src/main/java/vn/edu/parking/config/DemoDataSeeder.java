@@ -111,7 +111,8 @@ public final class DemoDataSeeder {
     private static void insertPass(Connection c, String plate, VehicleType type, String owner, String phone,
                                    LocalDate start, LocalDate end, Integer spotId, long fee) throws SQLException {
         String sql = "INSERT INTO monthly_passes(plate, vehicle_type, owner_name, phone, start_date, end_date, assigned_spot_id, fee_paid, active) VALUES(?,?,?,?,?,?,?,?,?)";
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
+        int passId = -1;
+        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, plate);
             ps.setString(2, type.getLabel());
             ps.setString(3, owner);
@@ -123,6 +124,21 @@ public final class DemoDataSeeder {
             ps.setLong(8, fee);
             ps.setBoolean(9, true);
             ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (keys.next()) {
+                    passId = keys.getInt(1);
+                }
+            }
+        }
+        if (passId > 0 && fee > 0) {
+            try (PreparedStatement pay = c.prepareStatement(
+                    "INSERT INTO monthly_pass_payments(pass_id, amount, paid_at, payment_type) VALUES(?,?,?,?)")) {
+                pay.setInt(1, passId);
+                pay.setLong(2, fee);
+                pay.setTimestamp(3, Timestamp.valueOf(start.atTime(9, 0)));
+                pay.setString(4, "REGISTER");
+                pay.executeUpdate();
+            }
         }
     }
 

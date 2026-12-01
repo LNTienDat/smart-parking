@@ -7,6 +7,7 @@ import vn.edu.parking.model.SpotStatus;
 import vn.edu.parking.model.VehicleType;
 import vn.edu.parking.service.AuthService;
 import vn.edu.parking.service.ParkingService;
+import vn.edu.parking.util.Amounts;
 import vn.edu.parking.util.FormatUtil;
 
 import javax.swing.*;
@@ -171,9 +172,10 @@ public class MonthlyPassPanel extends JPanel {
                 var rule = parkingService.getPricingRules().get(vt);
                 int m = (int) monthsSpin.getValue();
                 if (rule != null) {
-                    pricePreview.setText(FormatUtil.money(rule.getMonthlyPrice() * m));
+                    pricePreview.setText(FormatUtil.money(Amounts.multiply(rule.getMonthlyPrice(), m)));
                 }
-            } catch (Exception ignored) {
+            } catch (Exception ex) {
+                pricePreview.setText("Vượt giới hạn");
             }
         };
 
@@ -238,9 +240,10 @@ public class MonthlyPassPanel extends JPanel {
             try {
                 var rule = parkingService.getPricingRules().get(pass.getVehicleType());
                 if (rule != null) {
-                    pricePreview.setText(FormatUtil.money(rule.getMonthlyPrice() * (int) monthsSpin.getValue()));
+                    pricePreview.setText(FormatUtil.money(Amounts.multiply(rule.getMonthlyPrice(), (int) monthsSpin.getValue())));
                 }
-            } catch (Exception ignored) {
+            } catch (Exception ex) {
+                pricePreview.setText("Vượt giới hạn");
             }
         };
         monthsSpin.addChangeListener(e -> updateRenewPrice.run());
