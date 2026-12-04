@@ -105,8 +105,8 @@ public class SmartGatePanel extends JPanel {
         // Khung Camera ANPR giả lập
         JPanel camBox = new JPanel(new BorderLayout(0, 6));
         camBox.setOpaque(false);
-        cameraPreview.setPreferredSize(new Dimension(420, 185));
-        cameraPreview.setMinimumSize(new Dimension(320, 175));
+        cameraPreview.setPreferredSize(new Dimension(420, 155));
+        cameraPreview.setMinimumSize(new Dimension(320, 145));
         cameraPreview.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1, true));
         cameraPreview.setOpaque(true);
         cameraPreview.setBackground(new Color(15, 23, 42));

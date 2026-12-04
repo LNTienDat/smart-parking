@@ -178,11 +178,15 @@ public class MainFrame extends JFrame {
         JLabel userInfo = new JLabel("<html><b style='color:white'>" + fullName + "</b><br>"
                 + "<span style='color:#94a3b8;font-size:11px'>" + roleText + "</span></html>");
 
-        JPanel btns = new JPanel(new GridLayout(3, 1, 0, 6));
+        JPanel btns = new JPanel(new BorderLayout(0, 6));
         btns.setOpaque(false);
-        JButton changePwBtn = Theme.button("Đổi mật khẩu", new Color(51, 65, 85));
+        JPanel topBtns = new JPanel(new GridLayout(1, 2, 6, 0));
+        topBtns.setOpaque(false);
+        JButton changePwBtn = Theme.button("Đổi MK", new Color(51, 65, 85));
+        changePwBtn.setToolTipText("Đổi mật khẩu cá nhân");
         changePwBtn.addActionListener(e -> openChangePasswordDialog());
-        JButton dbBtn = Theme.button("Cấu hình SQL Server", new Color(51, 65, 85));
+        JButton dbBtn = Theme.button("Cấu hình DB", new Color(51, 65, 85));
+        dbBtn.setToolTipText("Cấu hình kết nối SQL Server");
         dbBtn.addActionListener(e -> {
             DbConfigDialog dlg = new DbConfigDialog(this, factory);
             dlg.setVisible(true);
@@ -191,11 +195,13 @@ public class MainFrame extends JFrame {
                 logout();
             }
         });
+        topBtns.add(changePwBtn);
+        topBtns.add(dbBtn);
+
         JButton logoutBtn = Theme.button("Đăng xuất", new Color(185, 28, 28));
         logoutBtn.addActionListener(e -> logout());
-        btns.add(changePwBtn);
-        btns.add(dbBtn);
-        btns.add(logoutBtn);
+        btns.add(topBtns, BorderLayout.NORTH);
+        btns.add(logoutBtn, BorderLayout.SOUTH);
 
         bottomUser.add(userInfo, BorderLayout.NORTH);
         bottomUser.add(btns, BorderLayout.SOUTH);
