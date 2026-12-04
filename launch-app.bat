@@ -20,7 +20,7 @@ for %%J in ("%JAVA_EXE%") do for %%D in ("%%~dpJ..") do set "JAVA_HOME=%%~fD"
 set "MAVEN_CMD="
 if exist ".tools\apache-maven-3.10.2\bin\mvn.cmd" set "MAVEN_CMD=%CD%\.tools\apache-maven-3.10.2\bin\mvn.cmd"
 for /f "delims=" %%M in ('where mvn.cmd 2^>nul') do if not defined MAVEN_CMD set "MAVEN_CMD=%%M"
-for /d %%N in ("%ProgramFiles%\NetBeans-*\netbeans\java\maven\bin\mvn.cmd") do if not defined MAVEN_CMD if exist "%%~fN" set "MAVEN_CMD=%%~fN"
+for /d %%N in ("%ProgramFiles%\NetBeans-*") do if not defined MAVEN_CMD if exist "%%~fN\netbeans\java\maven\bin\mvn.cmd" set "MAVEN_CMD=%%~fN\netbeans\java\maven\bin\mvn.cmd"
 if not defined MAVEN_CMD (
     echo Khong tim thay %JAR%. Giai nen day du ban phat hanh hoac build bang Maven.
     pause
