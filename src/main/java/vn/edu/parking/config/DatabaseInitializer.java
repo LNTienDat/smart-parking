@@ -320,19 +320,8 @@ public class DatabaseInitializer {
         if (total == 0) {
             try (PreparedStatement ins = c.prepareStatement(
                     "INSERT INTO spots(code, zone, type, status, occupied) VALUES(?, ?, ?, ?, ?)")) {
-                addSpotBatch(ins, VehicleType.MOTORBIKE, 1, 15);
-                addSpotBatch(ins, VehicleType.CAR, 1, 6);
-                addSpotBatch(ins, VehicleType.ELECTRIC, 1, 4);
-                ins.executeBatch();
-            }
-            return;
-        }
-        // Nếu DB cũ chỉ có 20 chỗ (M01..M15, O01..O05) chưa từng có xe điện thì bổ sung 4 ô Khu E
-        int electricCount = count(c, "SELECT COUNT(*) FROM spots WHERE code LIKE 'E%'");
-        if (electricCount == 0 && total == 20) {
-            try (PreparedStatement ins = c.prepareStatement(
-                    "INSERT INTO spots(code, zone, type, status, occupied) VALUES(?, ?, ?, ?, ?)")) {
-                addSpotBatch(ins, VehicleType.ELECTRIC, 1, 4);
+                addSpotBatch(ins, VehicleType.MOTORBIKE, 1, 10);
+                addSpotBatch(ins, VehicleType.CAR, 1, 5);
                 ins.executeBatch();
             }
         }
@@ -357,7 +346,6 @@ public class DatabaseInitializer {
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             addPricing(ps, VehicleType.MOTORBIKE, 5_000, 0, 10_000, 50_000, 120_000);
             addPricing(ps, VehicleType.CAR, 20_000, 0, 50_000, 200_000, 1_200_000);
-            addPricing(ps, VehicleType.ELECTRIC, 3_000, 15, 5_000, 35_000, 80_000);
             ps.executeBatch();
         }
     }

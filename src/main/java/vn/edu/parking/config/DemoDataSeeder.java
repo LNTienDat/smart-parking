@@ -41,27 +41,25 @@ public final class DemoDataSeeder {
                 setSpotStatus(c, o05Id, "RESERVED", false);
             }
 
-            // Đặt 1 ô bảo trì mẫu (M15)
-            Integer m15Id = findSpotId(c, "M15");
-            if (m15Id != null) {
-                setSpotStatus(c, m15Id, "MAINTENANCE", false);
+            // Đặt 1 ô bảo trì mẫu (M10)
+            Integer m10Id = findSpotId(c, "M10");
+            if (m10Id != null) {
+                setSpotStatus(c, m10Id, "MAINTENANCE", false);
             }
 
-            // 2. Tạo 12 lượt đã hoàn tất trong 7 ngày qua để biểu đồ doanh thu trực quan
+            // 2. Tạo lượt đã hoàn tất trong 7 ngày qua để biểu đồ doanh thu trực quan
             LocalDateTime now = LocalDateTime.now();
             String[][] completedSamples = {
                     {"SP-DEMO-01", "59P2-112.34", "Xe máy", "M04", "6", "10000", "Tiền mặt"},
                     {"SP-DEMO-02", "51K-369.88", "Ô tô", "O02", "6", "80000", "Chuyển khoản QR"},
                     {"SP-DEMO-03", "29E1-779.12", "Xe máy", "M05", "5", "15000", "Tiền mặt"},
                     {"SP-DEMO-04", "30G-452.18", "Ô tô", "O03", "4", "120000", "Chuyển khoản QR"},
-                    {"SP-DEMO-05", "59MD1-102.45", "Xe điện", "E02", "4", "9000", "Tiền mặt"},
-                    {"SP-DEMO-06", "43A-719.05", "Ô tô", "O04", "3", "160000", "Chuyển khoản QR"},
-                    {"SP-DEMO-07", "51N3-918.04", "Xe máy", "M06", "2", "20000", "Tiền mặt"},
-                    {"SP-DEMO-08", "29A-904.26", "Ô tô", "O02", "1", "100000", "Chuyển khoản QR"},
-                    {"SP-DEMO-09", "60B2-512.39", "Xe máy", "M07", "1", "15000", "Tiền mặt"},
-                    {"SP-DEMO-10", "51E-208.16", "Xe điện", "E03", "0", "12000", "Chuyển khoản QR"},
-                    {"SP-DEMO-11", "43C1-204.55", "Xe máy", "M08", "0", "20000", "Tiền mặt"},
-                    {"SP-DEMO-12", "60A-551.12", "Ô tô", "O03", "0", "80000", "Chuyển khoản QR"}
+                    {"SP-DEMO-05", "43A-719.05", "Ô tô", "O04", "3", "160000", "Chuyển khoản QR"},
+                    {"SP-DEMO-06", "51N3-918.04", "Xe máy", "M06", "2", "20000", "Tiền mặt"},
+                    {"SP-DEMO-07", "29A-904.26", "Ô tô", "O02", "1", "100000", "Chuyển khoản QR"},
+                    {"SP-DEMO-08", "60B2-512.39", "Xe máy", "M07", "1", "15000", "Tiền mặt"},
+                    {"SP-DEMO-09", "43C1-204.55", "Xe máy", "M08", "0", "20000", "Tiền mặt"},
+                    {"SP-DEMO-10", "60A-551.12", "Ô tô", "O03", "0", "80000", "Chuyển khoản QR"}
             };
             for (String[] row : completedSamples) {
                 Integer spotId = findSpotId(c, row[3]);
@@ -75,12 +73,11 @@ public final class DemoDataSeeder {
                 insertCompleted(c, row[0], row[1], row[2], spotId, in, out, Long.parseLong(row[5]), row[6]);
             }
 
-            // 3. Tạo 5 xe đang gửi hiện tại trong bãi
+            // 3. Tạo 4 xe đang gửi hiện tại trong bãi
             insertParked(c, "SP-LIVE-101", "59A1-684.21", "Xe máy", "M01", now.minusHours(2).minusMinutes(15), true);
             insertParked(c, "SP-LIVE-102", "59T1-456.78", "Xe máy", "M02", now.minusMinutes(45), false);
             insertParked(c, "SP-LIVE-103", "51H-555.66", "Ô tô", "O01", now.minusHours(3).minusMinutes(10), false);
             insertParked(c, "SP-LIVE-104", "51H-886.99", "Ô tô", "O05", now.minusHours(1).minusMinutes(5), true);
-            insertParked(c, "SP-LIVE-105", "59MD2-888.11", "Xe điện", "E01", now.minusMinutes(55), false);
 
             try (Statement s = c.createStatement()) {
                 s.executeUpdate("INSERT INTO monthly_pass_payments(pass_id, amount, paid_at, payment_type) "

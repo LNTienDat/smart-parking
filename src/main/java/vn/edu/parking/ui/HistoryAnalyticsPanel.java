@@ -25,7 +25,7 @@ public class HistoryAnalyticsPanel extends JPanel {
     private final JTextField fromDateField = new JTextField(FormatUtil.date(LocalDate.now().withDayOfMonth(1)), 9);
     private final JTextField toDateField = new JTextField(FormatUtil.date(LocalDate.now()), 9);
     private final JPanel customDateWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-    private final JComboBox<String> typeFilter = new JComboBox<>(new String[]{"Tất cả loại xe", "Xe máy", "Ô tô", "Xe điện"});
+    private final JComboBox<String> typeFilter = new JComboBox<>(new String[]{"Tất cả loại xe", "Xe máy", "Ô tô"});
     private final JComboBox<String> statusFilter = new JComboBox<>(new String[]{"Tất cả trạng thái", "Đang gửi", "Đã lấy"});
     private final JTextField keywordField = new JTextField(14);
     private final DefaultTableModel model = Theme.readOnlyModel(

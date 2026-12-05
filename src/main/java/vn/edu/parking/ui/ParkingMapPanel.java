@@ -376,21 +376,27 @@ public class ParkingMapPanel extends JPanel {
     }
 
     private void openAddSpotDialog() {
-        JTextField codeField = new JTextField(12);
         JComboBox<VehicleType> typeCombo = new JComboBox<>(VehicleType.values());
+        JTextField codeField = new JTextField(VehicleType.MOTORBIKE.getPrefix(), 12);
         JComboBox<String> zoneCombo = buildZoneCombo(VehicleType.MOTORBIKE.getDefaultZone());
         typeCombo.addActionListener(e -> {
             VehicleType vt = (VehicleType) typeCombo.getSelectedItem();
             if (vt != null) {
                 zoneCombo.setSelectedItem(vt.getDefaultZone());
+                String cur = codeField.getText().trim().toUpperCase();
+                if (cur.isEmpty() || cur.equals("M") || cur.equals("O")) {
+                    codeField.setText(vt.getPrefix());
+                } else if (cur.startsWith("M") || cur.startsWith("O")) {
+                    codeField.setText(vt.getPrefix() + cur.substring(1));
+                }
             }
         });
 
         JPanel p = new JPanel(new GridLayout(3, 2, 8, 8));
-        p.add(new JLabel("Mã vị trí (vd: M16, O07):"));
-        p.add(codeField);
         p.add(new JLabel("Loại xe phù hợp:"));
         p.add(typeCombo);
+        p.add(new JLabel("Mã vị trí (vd: M11, O06):"));
+        p.add(codeField);
         p.add(new JLabel("Khu vực:"));
         p.add(zoneCombo);
 

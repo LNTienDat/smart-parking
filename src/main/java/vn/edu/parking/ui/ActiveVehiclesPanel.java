@@ -28,7 +28,7 @@ public class ActiveVehiclesPanel extends JPanel {
     private final Consumer<String> onCheckOutPlate;
 
     private final JTextField searchField = new JTextField(18);
-    private final JComboBox<String> typeFilter = new JComboBox<>(new String[]{"Tất cả loại xe", "Xe máy", "Ô tô", "Xe điện"});
+    private final JComboBox<String> typeFilter = new JComboBox<>(new String[]{"Tất cả loại xe", "Xe máy", "Ô tô"});
     private final DefaultTableModel model = Theme.readOnlyModel(
             "ID", "Mã vé", "Biển số", "Loại xe", "Vị trí", "Giờ vào", "Thời gian gửi", "Hình thức", "Phí tạm tính", "NV nhận"
     );

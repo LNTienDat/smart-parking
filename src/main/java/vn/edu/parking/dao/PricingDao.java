@@ -80,7 +80,6 @@ public class PricingDao {
     public static PricingRule defaultRuleFor(VehicleType type) {
         return switch (type) {
             case CAR -> new PricingRule(VehicleType.CAR, 20_000, 0, 50_000, 200_000, 1_200_000);
-            case ELECTRIC -> new PricingRule(VehicleType.ELECTRIC, 3_000, 15, 5_000, 35_000, 80_000);
             case MOTORBIKE -> new PricingRule(VehicleType.MOTORBIKE, 5_000, 0, 10_000, 50_000, 120_000);
         };
     }

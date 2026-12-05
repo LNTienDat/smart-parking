@@ -220,8 +220,7 @@ public final class ChartPanels {
                 g2.fillRoundRect(rx, barY + 6, rw, 8, 6, 6);
                 if (totT > 0 && occT > 0) {
                     int fillW = (int) Math.round((double) occT / totT * rw);
-                    g2.setColor(vt == VehicleType.CAR ? Theme.PRIMARY
-                            : (vt == VehicleType.ELECTRIC ? Theme.SUCCESS : Theme.WARNING));
+                    g2.setColor(vt == VehicleType.CAR ? Theme.PRIMARY : Theme.WARNING);
                     g2.fillRoundRect(rx, barY + 6, Math.max(6, fillW), 8, 6, 6);
                 }
                 barY += 32;

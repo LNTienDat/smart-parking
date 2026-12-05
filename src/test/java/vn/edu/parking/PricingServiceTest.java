@@ -24,7 +24,7 @@ class PricingServiceTest {
 
     @Test
     void freePeriodEndsImmediatelyAfterItsExactBoundary() {
-        PricingRule rule = new PricingRule(VehicleType.ELECTRIC, 3_000, 15, 5_000, 35_000, 80_000);
+        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 3_000, 15, 5_000, 35_000, 80_000);
         LocalDateTime in = LocalDateTime.of(2026, 11, 17, 9, 0);
         assertEquals(0, service.calculate(in, in.plusMinutes(15), rule, false).finalFee());
         assertEquals(3_000, service.calculate(in, in.plusMinutes(15).plusNanos(1), rule, false).finalFee());
@@ -47,7 +47,7 @@ class PricingServiceTest {
 
     @Test
     void appliesFreeMinutesWhenConfigured() {
-        PricingRule rule = new PricingRule(VehicleType.ELECTRIC, 3_000, 15, 5_000, 35_000, 80_000);
+        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 3_000, 15, 5_000, 35_000, 80_000);
         LocalDateTime in = LocalDateTime.of(2026, 11, 17, 9, 0);
 
         FeeBreakdown free = service.calculate(in, in.plusMinutes(15), rule, false);

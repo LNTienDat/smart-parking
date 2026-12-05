@@ -63,7 +63,7 @@ public class AdminSettingsPanel extends JPanel {
         JPanel card = Theme.cardPanel();
         card.setLayout(new BorderLayout(0, 14));
 
-        JPanel grid = new JPanel(new GridLayout(4, 6, 12, 12));
+        JPanel grid = new JPanel(new GridLayout(VehicleType.values().length + 1, 6, 12, 12));
         grid.setOpaque(false);
         String[] headers = {"Loại phương tiện", "Đơn giá / giờ (đ)", "Phút miễn phí đầu", "Phụ thu qua đêm (đ)", "Trần tối đa / ngày (đ)", "Giá vé tháng (đ)"};
         for (String h : headers) {

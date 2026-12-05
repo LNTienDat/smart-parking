@@ -75,7 +75,7 @@ class ParkingServiceIntegrationTest {
     @Test
     void seedsInitialSpotsPricingAndUsersAndAuthenticates() throws Exception {
         List<ParkingSpot> spots = parkingService.getAllSpots();
-        assertEquals(25, spots.size()); // 15 Xe máy + 6 Ô tô + 4 Xe điện
+        assertEquals(15, spots.size()); // 10 Xe máy + 5 Ô tô
 
         UserAccount admin = authService.login("admin", "admin123");
         assertEquals(UserRole.ADMIN, admin.getRole());
@@ -206,7 +206,7 @@ class ParkingServiceIntegrationTest {
     void demoSeederPopulatesRealisticDataOnEmptyH2() throws Exception {
         DemoDataSeeder.seed(factory);
         DashboardStats stats = parkingService.getDashboardStats();
-        assertTrue(stats.getParkedCount() >= 5);
+        assertTrue(stats.getParkedCount() >= 4);
         assertTrue(stats.getActiveMonthlyPasses() >= 2);
         assertTrue(stats.getMonthRevenue() > 0);
     }

@@ -5,8 +5,7 @@ package vn.edu.parking.model;
  */
 public enum VehicleType {
     MOTORBIKE("Xe máy", "M", "Khu A - Xe máy"),
-    CAR("Ô tô", "O", "Khu B - Ô tô"),
-    ELECTRIC("Xe điện", "E", "Khu E - Xe điện");
+    CAR("Ô tô", "O", "Khu B - Ô tô");
 
     private final String label;
     private final String prefix;

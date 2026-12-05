@@ -37,7 +37,6 @@ public class AnprSimulatorService {
         VehicleType type = preferredType != null ? preferredType : VehicleType.MOTORBIKE;
         String plate = switch (type) {
             case CAR -> SAMPLE_CAR_PLATES[RANDOM.nextInt(SAMPLE_CAR_PLATES.length)];
-            case ELECTRIC -> SAMPLE_ELECTRIC_PLATES[RANDOM.nextInt(SAMPLE_ELECTRIC_PLATES.length)];
             case MOTORBIKE -> SAMPLE_MOTORBIKE_PLATES[RANDOM.nextInt(SAMPLE_MOTORBIKE_PLATES.length)];
         };
         BufferedImage frame = renderSimulatedCameraFrame(plate, type, "CAM-GATE-01 [LIVE SIM]");
@@ -96,8 +95,7 @@ public class AnprSimulatorService {
         g.fillRect(w / 2 - 4, 158, 8, 22);
 
         // Vẽ hình khối phương tiện đơn giản
-        g.setColor(type == VehicleType.CAR ? new Color(59, 130, 246)
-                : (type == VehicleType.ELECTRIC ? new Color(16, 185, 129) : new Color(249, 115, 22)));
+        g.setColor(type == VehicleType.CAR ? new Color(59, 130, 246) : new Color(249, 115, 22));
         if (type == VehicleType.CAR) {
             g.fillRoundRect(110, 56, 200, 74, 24, 24);
             g.setColor(new Color(147, 197, 253));
@@ -148,9 +146,6 @@ public class AnprSimulatorService {
     }
 
     private VehicleType guessVehicleType(String plate) {
-        if (plate.contains("MD")) {
-            return VehicleType.ELECTRIC;
-        }
         if (plate.matches("^[0-9]{2}[A-Z]-[0-9]{3}.*")) {
             return VehicleType.CAR;
         }
