@@ -63,9 +63,9 @@ public class AdminSettingsPanel extends JPanel {
         JPanel card = Theme.cardPanel();
         card.setLayout(new BorderLayout(0, 14));
 
-        JPanel grid = new JPanel(new GridLayout(VehicleType.values().length + 1, 6, 12, 12));
+        JPanel grid = new JPanel(new GridLayout(VehicleType.values().length + 1, 5, 12, 12));
         grid.setOpaque(false);
-        String[] headers = {"Loại phương tiện", "Đơn giá / giờ (đ)", "Phút miễn phí đầu", "Phụ thu qua đêm (đ)", "Trần tối đa / ngày (đ)", "Giá vé tháng (đ)"};
+        String[] headers = {"Loại phương tiện", "Đơn giá / giờ (đ)", "Phút miễn phí đầu", "Phụ thu qua đêm (đ)", "Giá vé tháng (đ)"};
         for (String h : headers) {
             JLabel lbl = new JLabel(h);
             lbl.setFont(Theme.FONT_BOLD);
@@ -78,8 +78,8 @@ public class AdminSettingsPanel extends JPanel {
             typeLbl.setFont(Theme.FONT_SUBTITLE);
             grid.add(typeLbl);
 
-            JTextField[] fields = new JTextField[5];
-            for (int i = 0; i < 5; i++) {
+            JTextField[] fields = new JTextField[4];
+            for (int i = 0; i < 4; i++) {
                 fields[i] = new JTextField();
                 fields[i].setFont(Theme.FONT_BODY);
                 grid.add(fields[i]);
@@ -90,7 +90,7 @@ public class AdminSettingsPanel extends JPanel {
         JPanel wrap = new JPanel(new BorderLayout());
         wrap.setOpaque(false);
         wrap.add(grid, BorderLayout.NORTH);
-        JLabel note = new JLabel("<html><br><span style='color:#64748b'>Ghi chú: Nhập 0 cho Trần ngày nếu không giới hạn. Phụ thu qua đêm tính theo mỗi lần xe gửi qua 00:00 sang ngày mới.</span></html>");
+        JLabel note = new JLabel("<html><br><span style='color:#64748b'>Ghi chú: Phụ thu qua đêm tính theo mỗi lần xe gửi qua 00:00 sang ngày mới.</span></html>");
         wrap.add(note, BorderLayout.CENTER);
         card.add(wrap, BorderLayout.CENTER);
 
@@ -156,8 +156,7 @@ public class AdminSettingsPanel extends JPanel {
                     f[0].setText(formatThousands(r.getHourlyRate()));
                     f[1].setText(String.valueOf(r.getFreeMinutes()));
                     f[2].setText(formatThousands(r.getOvernightSurcharge()));
-                    f[3].setText(formatThousands(r.getDailyCap()));
-                    f[4].setText(formatThousands(r.getMonthlyPrice()));
+                    f[3].setText(formatThousands(r.getMonthlyPrice()));
                 }
             }
 
@@ -247,8 +246,8 @@ public class AdminSettingsPanel extends JPanel {
                         parseGroupedLong(f[0].getText()),
                         Integer.parseInt(f[1].getText().trim()),
                         parseGroupedLong(f[2].getText()),
-                        parseGroupedLong(f[3].getText()),
-                        parseGroupedLong(f[4].getText())
+                        0L,
+                        parseGroupedLong(f[3].getText())
                 );
                 rules.add(rule);
             }
