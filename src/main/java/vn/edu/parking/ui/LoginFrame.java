@@ -166,12 +166,12 @@ public class LoginFrame extends JFrame {
     private void updateDbBanner(String errorMessage) {
         if (dbReady) {
             if (factory.isSqlServer()) {
-                dbStatusLabel.setText("✓ Đã kết nối Microsoft SQL Server (Sẵn sàng đăng nhập)");
+                dbStatusLabel.setText("[OK] Đã kết nối Microsoft SQL Server (Sẵn sàng đăng nhập)");
                 dbStatusLabel.setBackground(Theme.SUCCESS_SOFT);
                 dbStatusLabel.setForeground(Theme.SUCCESS);
                 demoBtn.setVisible(true);
             } else {
-                dbStatusLabel.setText("● Đang chạy chế độ Demo Offline (CSDL H2 kèm dữ liệu mẫu)");
+                dbStatusLabel.setText("[DEMO] Đang chạy chế độ Demo Offline (CSDL H2 kèm dữ liệu mẫu)");
                 dbStatusLabel.setBackground(Theme.WARNING_SOFT);
                 dbStatusLabel.setForeground(Theme.WARNING);
                 demoBtn.setVisible(false);
@@ -181,7 +181,7 @@ public class LoginFrame extends JFrame {
             String shortErr = errorMessage != null && errorMessage.length() > 75
                     ? errorMessage.substring(0, 75) + "..."
                     : (errorMessage != null ? errorMessage : "Kiểm tra cấu hình SQL Server");
-            dbStatusLabel.setText("<html>✕ Chưa kết nối được SQL Server<br><span style='font-weight:normal;font-size:11px'>"
+            dbStatusLabel.setText("<html>[LỖI] Chưa kết nối được SQL Server<br><span style='font-weight:normal;font-size:11px'>"
                     + shortErr + "</span></html>");
             dbStatusLabel.setBackground(Theme.DANGER_SOFT);
             dbStatusLabel.setForeground(Theme.DANGER);

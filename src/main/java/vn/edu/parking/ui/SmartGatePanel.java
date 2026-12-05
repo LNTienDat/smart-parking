@@ -13,14 +13,12 @@ import vn.edu.parking.service.FeeChangedException;
 import vn.edu.parking.util.FormatUtil;
 import vn.edu.parking.util.QrCodeUtil;
 
-import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -116,10 +114,7 @@ public class SmartGatePanel extends JPanel {
         camBtns.setOpaque(false);
         JButton simCamBtn = Theme.button("Quét Camera giả lập", new Color(14, 116, 144));
         simCamBtn.addActionListener(e -> runSimulatedCamera());
-        JButton uploadCamBtn = Theme.secondaryButton("Tải ảnh biển số...");
-        uploadCamBtn.addActionListener(e -> uploadPlateImage());
         camBtns.add(simCamBtn);
-        camBtns.add(uploadCamBtn);
         camBox.add(camBtns, BorderLayout.SOUTH);
         body.add(camBox);
         body.add(Box.createVerticalStrut(10));
@@ -354,30 +349,6 @@ public class SmartGatePanel extends JPanel {
         typeInCombo.setSelectedItem(cap.suggestedType());
     }
 
-    private void uploadPlateImage() {
-        JFileChooser fc = new JFileChooser();
-        if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-            File file = fc.getSelectedFile();
-            try {
-                BufferedImage raw = ImageIO.read(file);
-                if (raw == null) {
-                    Theme.showError(this, "File được chọn không phải định dạng ảnh hợp lệ.");
-                    return;
-                }
-                AnprSimulatorService.CameraCapture cap = anprService.analyzeUploadedImage(file, raw);
-                cameraPreview.setIcon(new ImageIcon(cap.frameImage()));
-                if (!cap.detectedPlate().isEmpty()) {
-                    plateInField.setText(cap.detectedPlate());
-                    typeInCombo.setSelectedItem(cap.suggestedType());
-                } else {
-                    Theme.showInfo(this, "Đã nạp ảnh. Vui lòng nhập hoặc xác nhận lại biển số thủ công (gợi ý đặt tên file theo biển số, ví dụ 59A1-12345.jpg).");
-                }
-            } catch (Exception ex) {
-                Theme.showError(this, "Không đọc được ảnh: " + ex.getMessage());
-            }
-        }
-    }
-
     private void checkMonthlyPassHintAsync() {
         String plate = FormatUtil.normalizePlate(plateInField.getText());
         if (!FormatUtil.isValidPlate(plate)) {
@@ -400,7 +371,7 @@ public class SmartGatePanel extends JPanel {
                     MonthlyPass pass = get();
                     if (pass != null) {
                         String spotText = pass.getAssignedSpotCode() != null ? (" | Ô cố định: " + pass.getAssignedSpotCode()) : "";
-                        monthlyBadge.setText("✓ Khách VÉ THÁNG (" + pass.getOwnerName() + ") - HSD: " + FormatUtil.date(pass.getEndDate()) + spotText);
+                        monthlyBadge.setText("[VÉ THÁNG] " + pass.getOwnerName() + " - HSD: " + FormatUtil.date(pass.getEndDate()) + spotText);
                         monthlyBadge.setForeground(Theme.SUCCESS);
                     } else {
                         monthlyBadge.setText("Khách vãng lai (Tính phí theo lượt giờ)");
@@ -423,7 +394,7 @@ public class SmartGatePanel extends JPanel {
                     plate, type, manualSpotId, authService.getCurrentUsername(), noteInField.getText().trim()
             );
 
-            openEntryBarrierTemporarily();
+            setEntryBarrierOpen(true);
             BufferedImage liveImg = anprService.renderSimulatedCameraFrame(res.session().getPlate(), type, "CAM-GATE-01 [PASSED]");
             cameraPreview.setIcon(new ImageIcon(liveImg));
 
@@ -431,6 +402,7 @@ public class SmartGatePanel extends JPanel {
             noteInField.setText("");
             onDataChanged.run();
             TicketReceiptDialog.showEntryTicket(SwingUtilities.getWindowAncestor(this), res.session());
+            scheduleEntryBarrierClose();
         } catch (Exception ex) {
             Theme.showError(this, ex.getMessage());
         }
@@ -529,7 +501,7 @@ public class SmartGatePanel extends JPanel {
                     selectedOutSession.getId(), method, authService.getCurrentUsername(), currentBreakdown.finalFee()
             );
 
-            openExitBarrierTemporarily();
+            setExitBarrierOpen(true);
             selectedOutSession = null;
             currentBreakdown = null;
             checkoutBtn.setEnabled(false);
@@ -540,6 +512,7 @@ public class SmartGatePanel extends JPanel {
 
             onDataChanged.run();
             TicketReceiptDialog.showExitReceipt(SwingUtilities.getWindowAncestor(this), res.session(), res.breakdown());
+            scheduleExitBarrierClose();
         } catch (FeeChangedException ex) {
             showCheckoutQuote(ex.getSession(), ex.getBreakdown(), LocalDateTime.now());
             Theme.showInfo(this, "Phí mới: " + FormatUtil.money(ex.getBreakdown().finalFee())
@@ -549,30 +522,36 @@ public class SmartGatePanel extends JPanel {
         }
     }
 
-    private void openEntryBarrierTemporarily() {
+    private void setEntryBarrierOpen(boolean open) {
         if (entryBarrierTimer != null) {
             entryBarrierTimer.stop();
         }
-        entryBarrierBadge.setText("BARIE CỔNG VÀO: ĐANG MỞ");
-        entryBarrierBadge.setBackground(Theme.SUCCESS);
-        entryBarrierTimer = new Timer(3500, e -> {
-            entryBarrierBadge.setText("BARIE CỔNG VÀO: ĐANG ĐÓNG");
-            entryBarrierBadge.setBackground(Theme.DANGER);
-        });
+        entryBarrierBadge.setText(open ? "BARIE CỔNG VÀO: ĐANG MỞ" : "BARIE CỔNG VÀO: ĐANG ĐÓNG");
+        entryBarrierBadge.setBackground(open ? Theme.SUCCESS : Theme.DANGER);
+    }
+
+    private void scheduleEntryBarrierClose() {
+        if (entryBarrierTimer != null) {
+            entryBarrierTimer.stop();
+        }
+        entryBarrierTimer = new Timer(3500, e -> setEntryBarrierOpen(false));
         entryBarrierTimer.setRepeats(false);
         entryBarrierTimer.start();
     }
 
-    private void openExitBarrierTemporarily() {
+    private void setExitBarrierOpen(boolean open) {
         if (exitBarrierTimer != null) {
             exitBarrierTimer.stop();
         }
-        exitBarrierBadge.setText("BARIE CỔNG RA: ĐANG MỞ");
-        exitBarrierBadge.setBackground(Theme.SUCCESS);
-        exitBarrierTimer = new Timer(3500, e -> {
-            exitBarrierBadge.setText("BARIE CỔNG RA: ĐANG ĐÓNG");
-            exitBarrierBadge.setBackground(Theme.DANGER);
-        });
+        exitBarrierBadge.setText(open ? "BARIE CỔNG RA: ĐANG MỞ" : "BARIE CỔNG RA: ĐANG ĐÓNG");
+        exitBarrierBadge.setBackground(open ? Theme.SUCCESS : Theme.DANGER);
+    }
+
+    private void scheduleExitBarrierClose() {
+        if (exitBarrierTimer != null) {
+            exitBarrierTimer.stop();
+        }
+        exitBarrierTimer = new Timer(3500, e -> setExitBarrierOpen(false));
         exitBarrierTimer.setRepeats(false);
         exitBarrierTimer.start();
     }

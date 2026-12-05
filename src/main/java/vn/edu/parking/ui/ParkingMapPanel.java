@@ -294,10 +294,35 @@ public class ParkingMapPanel extends JPanel {
         }
     }
 
+    private JComboBox<String> buildZoneCombo(String initialZone) {
+        java.util.LinkedHashSet<String> zones = new java.util.LinkedHashSet<>();
+        for (VehicleType vt : VehicleType.values()) {
+            zones.add(vt.getDefaultZone());
+        }
+        for (ParkingSpot s : allSpots) {
+            if (s.getZone() != null && !s.getZone().isBlank()) {
+                zones.add(s.getZone());
+            }
+        }
+        if (initialZone != null && !initialZone.isBlank()) {
+            zones.add(initialZone);
+        }
+        JComboBox<String> combo = new JComboBox<>(zones.toArray(new String[0]));
+        combo.setEditable(true);
+        combo.setSelectedItem(initialZone);
+        return combo;
+    }
+
     private void openEditSpotDialog(ParkingSpot spot) {
         JComboBox<VehicleType> typeCombo = new JComboBox<>(VehicleType.values());
         typeCombo.setSelectedItem(spot.getVehicleType());
-        JTextField zoneField = new JTextField(spot.getZone(), 18);
+        JComboBox<String> zoneCombo = buildZoneCombo(spot.getZone());
+        typeCombo.addActionListener(e -> {
+            VehicleType vt = (VehicleType) typeCombo.getSelectedItem();
+            if (vt != null) {
+                zoneCombo.setSelectedItem(vt.getDefaultZone());
+            }
+        });
 
         JPanel p = new JPanel(new GridLayout(3, 2, 8, 8));
         p.add(new JLabel("Mã vị trí:"));
@@ -305,15 +330,17 @@ public class ParkingMapPanel extends JPanel {
         p.add(new JLabel("Loại xe phù hợp:"));
         p.add(typeCombo);
         p.add(new JLabel("Khu vực:"));
-        p.add(zoneField);
+        p.add(zoneCombo);
 
         if (JOptionPane.showConfirmDialog(this, p, "Cập nhật vị trí " + spot.getCode(),
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             try {
+                Object zVal = zoneCombo.getEditor().getItem();
+                String zoneText = zVal != null ? zVal.toString().trim() : "";
                 parkingService.updateSpotDetails(
                         spot.getId(),
                         spot.getCode(),
-                        zoneField.getText(),
+                        zoneText,
                         (VehicleType) typeCombo.getSelectedItem(),
                         authService.getCurrentUsername()
                 );
@@ -351,11 +378,11 @@ public class ParkingMapPanel extends JPanel {
     private void openAddSpotDialog() {
         JTextField codeField = new JTextField(12);
         JComboBox<VehicleType> typeCombo = new JComboBox<>(VehicleType.values());
-        JTextField zoneField = new JTextField(VehicleType.MOTORBIKE.getDefaultZone(), 18);
+        JComboBox<String> zoneCombo = buildZoneCombo(VehicleType.MOTORBIKE.getDefaultZone());
         typeCombo.addActionListener(e -> {
             VehicleType vt = (VehicleType) typeCombo.getSelectedItem();
             if (vt != null) {
-                zoneField.setText(vt.getDefaultZone());
+                zoneCombo.setSelectedItem(vt.getDefaultZone());
             }
         });
 
@@ -365,15 +392,17 @@ public class ParkingMapPanel extends JPanel {
         p.add(new JLabel("Loại xe phù hợp:"));
         p.add(typeCombo);
         p.add(new JLabel("Khu vực:"));
-        p.add(zoneField);
+        p.add(zoneCombo);
 
         int res = JOptionPane.showConfirmDialog(this, p, "Thêm vị trí đỗ mới",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (res == JOptionPane.OK_OPTION) {
             try {
+                Object zVal = zoneCombo.getEditor().getItem();
+                String zoneText = zVal != null ? zVal.toString().trim() : "";
                 parkingService.createSpot(
                         codeField.getText(),
-                        zoneField.getText(),
+                        zoneText,
                         (VehicleType) typeCombo.getSelectedItem(),
                         authService.getCurrentUsername()
                 );

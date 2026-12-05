@@ -185,7 +185,7 @@ public class MainFrame extends JFrame {
         JButton changePwBtn = Theme.button("Đổi MK", new Color(51, 65, 85));
         changePwBtn.setToolTipText("Đổi mật khẩu cá nhân");
         changePwBtn.addActionListener(e -> openChangePasswordDialog());
-        JButton dbBtn = Theme.button("Cấu hình DB", new Color(51, 65, 85));
+        JButton dbBtn = Theme.button("Cài đặt DB", new Color(51, 65, 85));
         dbBtn.setToolTipText("Cấu hình kết nối SQL Server");
         dbBtn.addActionListener(e -> {
             DbConfigDialog dlg = new DbConfigDialog(this, factory);
