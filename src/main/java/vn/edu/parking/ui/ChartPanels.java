@@ -152,46 +152,12 @@ public final class ChartPanels {
             int cx = 24;
             int cy = (getHeight() - diameter) / 2;
 
-            int[] values = {occupied, reserved, available, maintenance};
             Color[] colors = {Theme.DANGER, Theme.WARNING, Theme.SUCCESS, new Color(148, 163, 184)};
 
-            g2.setColor(Theme.BORDER);
-            g2.fillOval(cx, cy, diameter, diameter);
-
-            double startAngle = 90;
-            for (int i = 0; i < values.length; i++) {
-                if (values[i] <= 0) {
-                    continue;
-                }
-                double sweep = -360.0 * values[i] / total;
-                g2.setColor(colors[i]);
-                g2.fillArc(cx, cy, diameter, diameter, (int) Math.round(startAngle), (int) Math.round(sweep));
-                startAngle += sweep;
-            }
-
-            // Lỗ tròn giữa
-            int inner = (int) (diameter * 0.58);
-            int ix = cx + (diameter - inner) / 2;
-            int iy = cy + (diameter - inner) / 2;
-            g2.setColor(Color.WHITE);
-            g2.fillOval(ix, iy, inner, inner);
-
-            int pct = (int) Math.round(occupied * 100.0 / total);
-            g2.setColor(Theme.TEXT_PRIMARY);
-            g2.setFont(new Font("Segoe UI", Font.BOLD, 20));
-            String pctText = pct + "%";
-            FontMetrics fm = g2.getFontMetrics();
-            g2.drawString(pctText, cx + (diameter - fm.stringWidth(pctText)) / 2, cy + diameter / 2 + 4);
-            g2.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-            g2.setColor(Theme.TEXT_MUTED);
-            String sub = "Lấp đầy";
-            FontMetrics fm2 = g2.getFontMetrics();
-            g2.drawString(sub, cx + (diameter - fm2.stringWidth(sub)) / 2, cy + diameter / 2 + 20);
-
-            // Legend + thanh tiến trình từng loại xe ở bên phải
-            int rx = cx + diameter + 26;
+            // Legend + thanh tiến trình từng loại xe (đã bỏ biểu đồ tròn)
+            int rx = 24;
             int ry = 22;
-            int rw = Math.max(120, getWidth() - rx - 16);
+            int rw = Math.max(160, getWidth() - rx - 24);
 
             String[] legendNames = {
                     "Đang sử dụng (" + occupied + ")",

@@ -69,6 +69,9 @@ public class ActiveVehiclesPanel extends JPanel {
         top.add(filterBar, BorderLayout.EAST);
         add(top, BorderLayout.NORTH);
 
+        table.getColumnModel().getColumn(0).setMaxWidth(55);
+        table.getColumnModel().getColumn(4).setMaxWidth(75);
+
         Theme.styleTable(table);
         table.addMouseListener(new MouseAdapter() {
             @Override

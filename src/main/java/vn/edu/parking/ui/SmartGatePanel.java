@@ -69,7 +69,7 @@ public class SmartGatePanel extends JPanel {
         setBackground(Theme.BG_APP);
         setBorder(new EmptyBorder(20, 24, 20, 24));
 
-        JLabel title = new JLabel("Điều khiển Cổng thông minh (Nhận / Trả xe & Camera ANPR)");
+        JLabel title = new JLabel("Điều khiển Cổng thông minh");
         title.setFont(Theme.FONT_TITLE);
         title.setForeground(Theme.TEXT_PRIMARY);
         add(title, BorderLayout.NORTH);
@@ -89,7 +89,7 @@ public class SmartGatePanel extends JPanel {
 
         JPanel header = new JPanel(new BorderLayout(8, 0));
         header.setOpaque(false);
-        JLabel h = new JLabel("CỔNG VÀO (CHECK-IN)");
+        JLabel h = new JLabel("CỔNG VÀO");
         h.setFont(Theme.FONT_SUBTITLE);
         h.setForeground(Theme.PRIMARY);
         header.add(h, BorderLayout.WEST);
@@ -168,7 +168,7 @@ public class SmartGatePanel extends JPanel {
         body.add(form);
         card.add(body, BorderLayout.CENTER);
 
-        JButton checkInBtn = Theme.button("Mở Barie & Nhận xe (In vé QR)", Theme.PRIMARY);
+        JButton checkInBtn = Theme.button("Mở Barie & Nhận xe", Theme.PRIMARY);
         checkInBtn.setFont(new Font("Segoe UI", Font.BOLD, 14));
         checkInBtn.addActionListener(e -> performCheckIn());
         card.add(checkInBtn, BorderLayout.SOUTH);
@@ -181,7 +181,7 @@ public class SmartGatePanel extends JPanel {
 
         JPanel header = new JPanel(new BorderLayout(8, 0));
         header.setOpaque(false);
-        JLabel h = new JLabel("CỔNG RA (CHECK-OUT & THANH TOÁN)");
+        JLabel h = new JLabel("CỔNG RA");
         h.setFont(Theme.FONT_SUBTITLE);
         h.setForeground(Theme.SUCCESS);
         header.add(h, BorderLayout.WEST);
@@ -318,7 +318,6 @@ public class SmartGatePanel extends JPanel {
         Integer selectedId = pendingManualSpotId != null ? pendingManualSpotId
                 : (previous != null && previous.spot != null ? previous.spot.getId() : null);
         spotInCombo.removeAllItems();
-        spotInCombo.addItem(new SpotChoice(null, "Tự động chọn chỗ trống tối ưu"));
         SpotChoice toSelect = null;
         for (ParkingSpot s : cachedSpots) {
             if (s.getVehicleType() == selectedType && !s.isOccupied() && s.getStatus() != SpotStatus.MAINTENANCE) {

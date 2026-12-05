@@ -120,7 +120,7 @@ public class MonthlyPassPanel extends JPanel {
                     status = "Chưa hiệu lực";
                 } else {
                     long daysLeft = ChronoUnit.DAYS.between(today, p.getEndDate());
-                    status = daysLeft <= 5 ? ("Sắp hết hạn (" + daysLeft + " ngày)") : ("Còn hạn (" + daysLeft + " ngày)");
+                    status = daysLeft <= 5 ? "Sắp hết hạn" : "Còn hạn";
                 }
                 model.addRow(new Object[]{
                         p.getId(),
@@ -179,36 +179,22 @@ public class MonthlyPassPanel extends JPanel {
             }
         };
 
-        Runnable refillSpots = () -> {
-            VehicleType vt = (VehicleType) typeC.getSelectedItem();
-            spotC.removeAllItems();
-            spotC.addItem(new SpotChoice(null, "Không gán cố định (Tự động chọn khi vào)"));
-            for (ParkingSpot s : availableSpots) {
-                if (s.getVehicleType() == vt && !s.isOccupied() && s.getStatus() == SpotStatus.AVAILABLE) {
-                    spotC.addItem(new SpotChoice(s.getId(), s.getCode() + " (" + s.getZone() + ")"));
-                }
-            }
-            updatePrice.run();
-        };
-        typeC.addActionListener(e -> refillSpots.run());
+        typeC.addActionListener(e -> updatePrice.run());
         monthsSpin.addChangeListener(e -> updatePrice.run());
-        refillSpots.run();
+        updatePrice.run();
 
-        JPanel p = new JPanel(new GridLayout(7, 2, 8, 8));
+        JPanel p = new JPanel(new GridLayout(6, 2, 8, 8));
         p.add(new JLabel("Biển số xe:")); p.add(plateF);
         p.add(new JLabel("Loại xe:")); p.add(typeC);
         p.add(new JLabel("Họ tên chủ xe:")); p.add(ownerF);
         p.add(new JLabel("Số điện thoại:")); p.add(phoneF);
         p.add(new JLabel("Số tháng đăng ký:")); p.add(monthsSpin);
-        p.add(new JLabel("Gán ô đỗ cố định:")); p.add(spotC);
         p.add(new JLabel("Thành tiền dự kiến:")); p.add(pricePreview);
 
         int res = JOptionPane.showConfirmDialog(this, p, "Đăng ký vé tháng mới",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (res == JOptionPane.OK_OPTION) {
             try {
-                SpotChoice sc = (SpotChoice) spotC.getSelectedItem();
-                Integer spotId = sc != null ? sc.spotId : null;
                 parkingService.registerMonthlyPass(
                         plateF.getText(),
                         (VehicleType) typeC.getSelectedItem(),
@@ -216,7 +202,7 @@ public class MonthlyPassPanel extends JPanel {
                         phoneF.getText(),
                         LocalDate.now(),
                         (int) monthsSpin.getValue(),
-                        spotId,
+                        null,
                         authService.getCurrentUsername()
                 );
                 Theme.showInfo(this, "Đăng ký vé tháng thành công!");
