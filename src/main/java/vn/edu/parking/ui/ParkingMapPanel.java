@@ -254,7 +254,7 @@ public class ParkingMapPanel extends JPanel {
 
         if (spot.getStatus() == SpotStatus.AVAILABLE || spot.getStatus() == SpotStatus.RESERVED) {
             if (authService.isAdmin()) {
-                String[] opts = {"Nhận xe vào ô này", "Sửa khu vực / loại xe", "Chuyển Bảo trì", "Xóa vị trí", "Đóng"};
+                String[] opts = {"Nhận xe vào ô này", "Sửa khu vực / loại xe", "Chuyển Bảo trì", "Xóa vị trí"};
                 int ch = JOptionPane.showOptionDialog(this,
                         "Vị trí: " + spot.getCode() + " (" + spot.getZone() + " - " + spot.getVehicleType().getLabel() + ")\n"
                                 + "Trạng thái: " + spot.getStatus().getLabel(),
@@ -316,17 +316,24 @@ public class ParkingMapPanel extends JPanel {
     private void openEditSpotDialog(ParkingSpot spot) {
         JComboBox<VehicleType> typeCombo = new JComboBox<>(VehicleType.values());
         typeCombo.setSelectedItem(spot.getVehicleType());
+        JTextField codeField = new JTextField(spot.getCode(), 12);
         JComboBox<String> zoneCombo = buildZoneCombo(spot.getZone());
         typeCombo.addActionListener(e -> {
             VehicleType vt = (VehicleType) typeCombo.getSelectedItem();
             if (vt != null) {
                 zoneCombo.setSelectedItem(vt.getDefaultZone());
+                String cur = codeField.getText().trim().toUpperCase();
+                if (cur.isEmpty() || cur.equals("M") || cur.equals("O")) {
+                    codeField.setText(vt.getPrefix());
+                } else if (cur.startsWith("M") || cur.startsWith("O")) {
+                    codeField.setText(vt.getPrefix() + cur.substring(1));
+                }
             }
         });
 
         JPanel p = new JPanel(new GridLayout(3, 2, 8, 8));
         p.add(new JLabel("Mã vị trí:"));
-        p.add(new JLabel(spot.getCode()));
+        p.add(codeField);
         p.add(new JLabel("Loại xe phù hợp:"));
         p.add(typeCombo);
         p.add(new JLabel("Khu vực:"));
@@ -339,7 +346,7 @@ public class ParkingMapPanel extends JPanel {
                 String zoneText = zVal != null ? zVal.toString().trim() : "";
                 parkingService.updateSpotDetails(
                         spot.getId(),
-                        spot.getCode(),
+                        codeField.getText().trim().toUpperCase(),
                         zoneText,
                         (VehicleType) typeCombo.getSelectedItem(),
                         authService.getCurrentUsername()
@@ -378,11 +385,9 @@ public class ParkingMapPanel extends JPanel {
     private void openAddSpotDialog() {
         JComboBox<VehicleType> typeCombo = new JComboBox<>(VehicleType.values());
         JTextField codeField = new JTextField(VehicleType.MOTORBIKE.getPrefix(), 12);
-        JComboBox<String> zoneCombo = buildZoneCombo(VehicleType.MOTORBIKE.getDefaultZone());
         typeCombo.addActionListener(e -> {
             VehicleType vt = (VehicleType) typeCombo.getSelectedItem();
             if (vt != null) {
-                zoneCombo.setSelectedItem(vt.getDefaultZone());
                 String cur = codeField.getText().trim().toUpperCase();
                 if (cur.isEmpty() || cur.equals("M") || cur.equals("O")) {
                     codeField.setText(vt.getPrefix());
@@ -392,24 +397,22 @@ public class ParkingMapPanel extends JPanel {
             }
         });
 
-        JPanel p = new JPanel(new GridLayout(3, 2, 8, 8));
+        JPanel p = new JPanel(new GridLayout(2, 2, 8, 8));
         p.add(new JLabel("Loại xe phù hợp:"));
         p.add(typeCombo);
         p.add(new JLabel("Mã vị trí (vd: M11, O06):"));
         p.add(codeField);
-        p.add(new JLabel("Khu vực:"));
-        p.add(zoneCombo);
 
         int res = JOptionPane.showConfirmDialog(this, p, "Thêm vị trí đỗ mới",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (res == JOptionPane.OK_OPTION) {
             try {
-                Object zVal = zoneCombo.getEditor().getItem();
-                String zoneText = zVal != null ? zVal.toString().trim() : "";
+                VehicleType selectedType = (VehicleType) typeCombo.getSelectedItem();
+                String zoneText = selectedType != null ? selectedType.getDefaultZone() : VehicleType.MOTORBIKE.getDefaultZone();
                 parkingService.createSpot(
                         codeField.getText(),
                         zoneText,
-                        (VehicleType) typeCombo.getSelectedItem(),
+                        selectedType,
                         authService.getCurrentUsername()
                 );
                 onDataChanged.run();

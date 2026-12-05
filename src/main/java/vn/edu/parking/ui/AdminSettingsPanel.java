@@ -153,11 +153,11 @@ public class AdminSettingsPanel extends JPanel {
                 PricingRule r = map.get(vt);
                 JTextField[] f = pricingFields.get(vt);
                 if (r != null && f != null) {
-                    f[0].setText(String.valueOf(r.getHourlyRate()));
+                    f[0].setText(formatThousands(r.getHourlyRate()));
                     f[1].setText(String.valueOf(r.getFreeMinutes()));
-                    f[2].setText(String.valueOf(r.getOvernightSurcharge()));
-                    f[3].setText(String.valueOf(r.getDailyCap()));
-                    f[4].setText(String.valueOf(r.getMonthlyPrice()));
+                    f[2].setText(formatThousands(r.getOvernightSurcharge()));
+                    f[3].setText(formatThousands(r.getDailyCap()));
+                    f[4].setText(formatThousands(r.getMonthlyPrice()));
                 }
             }
 
@@ -227,6 +227,15 @@ public class AdminSettingsPanel extends JPanel {
         }
     }
 
+    private static String formatThousands(long value) {
+        return String.format("%,d", value).replace(',', ' ');
+    }
+
+    private static long parseGroupedLong(String text) {
+        String cleaned = text == null ? "" : text.replaceAll("[\\s.,]", "").trim();
+        return Long.parseLong(cleaned);
+    }
+
     private void savePricing() {
         try {
             authService.requireAdmin();
@@ -235,15 +244,16 @@ public class AdminSettingsPanel extends JPanel {
                 JTextField[] f = pricingFields.get(vt);
                 PricingRule rule = new PricingRule(
                         vt,
-                        Long.parseLong(f[0].getText().trim()),
+                        parseGroupedLong(f[0].getText()),
                         Integer.parseInt(f[1].getText().trim()),
-                        Long.parseLong(f[2].getText().trim()),
-                        Long.parseLong(f[3].getText().trim()),
-                        Long.parseLong(f[4].getText().trim())
+                        parseGroupedLong(f[2].getText()),
+                        parseGroupedLong(f[3].getText()),
+                        parseGroupedLong(f[4].getText())
                 );
                 rules.add(rule);
             }
             parkingService.savePricingRules(rules, authService.getCurrentUsername());
+            reloadAll();
             Theme.showInfo(this, "Đã lưu cấu hình bảng giá mới!");
             onDataChanged.run();
         } catch (NumberFormatException nfe) {
