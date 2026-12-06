@@ -34,7 +34,7 @@ Chưa chạy thử SQL Server thực tế; camera/barie/QR ngân hàng vẫn là
 
 ## Quy tắc vé tháng và các chức năng mô phỏng
 
-- Lượt xe đã được nhận bằng vé tháng hợp lệ tiếp tục được miễn phí cho lượt đó khi vé bị khóa/hết hạn sau lúc vào. Khóa vé ngăn các lượt vào mới. Đây là chính sách được giữ từ bản trước, không tính là một trong 8 lỗi đã sửa.
+- Lượt xe đã được nhận bằng vé tháng hợp lệ vẫn được kiểm tra lại trạng thái vé tháng tại lúc ra; nếu vé bị khóa/hết hạn sau lúc vào thì thu phí như vé lượt.
 - ANPR tải ảnh hiện gợi ý biển số từ **tên file**, chưa OCR nội dung ảnh.
 - QR chuyển khoản là mã mô phỏng, chưa tích hợp ngân hàng. Các bản sửa không bổ sung camera thật, barie thật hay dịch vụ thanh toán.
 

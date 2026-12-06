@@ -46,7 +46,7 @@ Các lỗi đã sửa trong 1.0.1 tiếp tục được kiểm thử, gồm phâ
 - Kiểm thử giao dịch và nâng cấp database chạy trên H2. Nhánh SQL Server chưa được chạy với máy chủ SQL Server thực tế.
 - ANPR tải ảnh lấy gợi ý từ tên file; camera, barie và QR thanh toán vẫn là mô phỏng.
 - Demo H2 trong bộ nhớ mất thay đổi khi tắt ứng dụng; đây là đặc điểm của chế độ demo.
-- Lượt đã nhận bằng vé tháng hợp lệ vẫn được miễn phí cho lượt đó dù vé hết hạn/bị khóa sau lúc vào, theo chính sách hiện có.
+- Lượt đã nhận bằng vé tháng hợp lệ vẫn được kiểm tra lại vé tháng tại lúc xe ra; nếu vé hết hạn/bị khóa sau lúc vào thì thu phí như vé lượt.
 - Chưa phát hiện lỗi khác trong phạm vi các ca trên; kết quả này không phải cam kết mọi tình huống đều không có lỗi.
 
 Để chạy: đóng bản cũ, giải nén toàn bộ `smart-parking-fixed-1.0.2.zip`, mở `run-demo.bat`, đăng nhập `admin/admin123` hoặc `nhanvien/123456`. Cần JDK 17+; ZIP chứa sẵn JAR, không cần Maven hay cài SQL Server.

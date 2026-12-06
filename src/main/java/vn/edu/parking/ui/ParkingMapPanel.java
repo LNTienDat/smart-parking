@@ -31,7 +31,7 @@ public class ParkingMapPanel extends JPanel {
 
     private final JComboBox<String> zoneFilter = new JComboBox<>(new String[]{"Tất cả khu vực"});
     private final JComboBox<String> statusFilter = new JComboBox<>(new String[]{
-            "Tất cả trạng thái", "Còn trống", "Đang sử dụng", "Bảo trì"
+            "Tất cả trạng thái", "Còn trống", "Đang sử dụng", "Đặt trước", "Bảo trì"
     });
     private final JPanel gridContainer = new JPanel();
     private List<ParkingSpot> allSpots = List.of();
@@ -75,6 +75,7 @@ public class ParkingMapPanel extends JPanel {
         legend.setOpaque(false);
         legend.add(legendChip("Còn trống", Theme.SUCCESS));
         legend.add(legendChip("Đang sử dụng", Theme.DANGER));
+        legend.add(legendChip("Đặt trước (Vé tháng)", Theme.WARNING));
         legend.add(legendChip("Đang bảo trì", new Color(100, 116, 139)));
         JLabel hint = new JLabel("  •  Nhấp chuột vào từng ô để Nhận xe / Trả xe / Đổi trạng thái");
         hint.setForeground(Theme.TEXT_MUTED);
