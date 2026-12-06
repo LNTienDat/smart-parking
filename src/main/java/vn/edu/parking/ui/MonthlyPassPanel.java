@@ -179,22 +179,36 @@ public class MonthlyPassPanel extends JPanel {
             }
         };
 
-        typeC.addActionListener(e -> updatePrice.run());
+        Runnable refillSpots = () -> {
+            VehicleType vt = (VehicleType) typeC.getSelectedItem();
+            spotC.removeAllItems();
+            spotC.addItem(new SpotChoice(null, "Không gán cố định"));
+            for (ParkingSpot s : availableSpots) {
+                if (s.getVehicleType() == vt && !s.isOccupied() && s.getStatus() == SpotStatus.AVAILABLE) {
+                    spotC.addItem(new SpotChoice(s.getId(), s.getCode()));
+                }
+            }
+            updatePrice.run();
+        };
+        typeC.addActionListener(e -> refillSpots.run());
         monthsSpin.addChangeListener(e -> updatePrice.run());
-        updatePrice.run();
+        refillSpots.run();
 
-        JPanel p = new JPanel(new GridLayout(6, 2, 8, 8));
+        JPanel p = new JPanel(new GridLayout(7, 2, 8, 8));
         p.add(new JLabel("Biển số xe:")); p.add(plateF);
         p.add(new JLabel("Loại xe:")); p.add(typeC);
         p.add(new JLabel("Họ tên chủ xe:")); p.add(ownerF);
         p.add(new JLabel("Số điện thoại:")); p.add(phoneF);
         p.add(new JLabel("Số tháng đăng ký:")); p.add(monthsSpin);
+        p.add(new JLabel("Gán ô đỗ cố định:")); p.add(spotC);
         p.add(new JLabel("Thành tiền dự kiến:")); p.add(pricePreview);
 
         int res = JOptionPane.showConfirmDialog(this, p, "Đăng ký vé tháng mới",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (res == JOptionPane.OK_OPTION) {
             try {
+                SpotChoice sc = (SpotChoice) spotC.getSelectedItem();
+                Integer spotId = sc != null ? sc.spotId : null;
                 parkingService.registerMonthlyPass(
                         plateF.getText(),
                         (VehicleType) typeC.getSelectedItem(),
@@ -202,7 +216,7 @@ public class MonthlyPassPanel extends JPanel {
                         phoneF.getText(),
                         LocalDate.now(),
                         (int) monthsSpin.getValue(),
-                        null,
+                        spotId,
                         authService.getCurrentUsername()
                 );
                 Theme.showInfo(this, "Đăng ký vé tháng thành công!");
