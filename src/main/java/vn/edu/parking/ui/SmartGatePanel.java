@@ -113,7 +113,10 @@ public class SmartGatePanel extends JPanel {
         camBtns.setOpaque(false);
         JButton simCamBtn = Theme.button("Quét Camera giả lập", new Color(14, 116, 144));
         simCamBtn.addActionListener(e -> runSimulatedCamera());
+        JButton uploadCamBtn = Theme.secondaryButton("Tải ảnh biển số...");
+        uploadCamBtn.addActionListener(e -> uploadLicensePlateImage());
         camBtns.add(simCamBtn);
+        camBtns.add(uploadCamBtn);
         camBox.add(camBtns, BorderLayout.SOUTH);
         body.add(camBox);
         body.add(Box.createVerticalStrut(10));
@@ -331,6 +334,33 @@ public class SmartGatePanel extends JPanel {
     private void showDefaultCameraFrame() {
         BufferedImage img = anprService.renderSimulatedCameraFrame("SAN SANG QUET", VehicleType.CAR, "CAM-GATE-01 [STANDBY]");
         cameraPreview.setIcon(new ImageIcon(img));
+    }
+
+    private void uploadLicensePlateImage() {
+        JFileChooser fc = new JFileChooser();
+        fc.setDialogTitle("Chọn ảnh biển số xe");
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            java.io.File file = fc.getSelectedFile();
+            BufferedImage raw = javax.imageio.ImageIO.read(file);
+            if (raw == null) {
+                Theme.showError(this, "Không đọc được tệp ảnh đã chọn.");
+                return;
+            }
+            AnprSimulatorService.CameraCapture cap = anprService.analyzeUploadedImage(file, raw);
+            cameraPreview.setIcon(new ImageIcon(cap.frameImage()));
+            if (cap.detectedPlate() != null && !cap.detectedPlate().isBlank()) {
+                plateInField.setText(cap.detectedPlate());
+                if (cap.suggestedType() != null) {
+                    typeInCombo.setSelectedItem(cap.suggestedType());
+                }
+                checkMonthlyPassHintAsync();
+            }
+        } catch (Exception ex) {
+            Theme.showError(this, "Lỗi tải ảnh: " + ex.getMessage());
+        }
     }
 
     private void runSimulatedCamera() {
