@@ -28,24 +28,24 @@ Chế độ H2 lưu dữ liệu trong bộ nhớ: dữ liệu demo được tạ
    - **Mô phỏng Camera nhận diện biển số (ANPR)**: Quét giả lập khung hình camera trực tiếp hoặc nạp ảnh biển số từ máy tính.
    - **Điều khiển Barie Cổng vào / Cổng ra**: Trạng thái mở/đóng trực quan theo từng giao dịch.
    - **Vé gửi xe thông minh (QR Code)**: Tự sinh mã vé duy nhất (`SP-yyMMdd-<16 ký tự hex>`) kèm ảnh QR Code, hỗ trợ xuất/lưu ảnh PNG.
-   - **Nhận diện Vé tháng tự động**: Cảnh báo xe có vé tháng còn hạn và tự động ưu tiên ô đỗ cố định (nếu có).
+   - **Nhận diện Vé tháng tự động**: Cảnh báo xe có vé tháng còn hạn.
    - **Thanh toán**: Ghi nhận *Tiền mặt* hoặc *Chuyển khoản QR* và xuất biên lai. QR hiện là mã mô phỏng nội bộ, chưa kết nối ngân hàng hay tự xác nhận giao dịch chuyển khoản.
 
 3. **Sơ đồ bãi đỗ xe trực quan (Interactive Smart Map)**
-   - Hiển thị lưới các ô đỗ theo từng khu vực: **Khu A - Xe máy (`M01–M15`)**, **Khu B - Ô tô (`O01–O06`)**, **Khu E - Xe điện (`E01–E04`)**.
+   - Hiển thị lưới các ô đỗ theo từng khu vực: **Khu A - Xe máy (`M01–M10`)**, **Khu B - Ô tô (`O01–O05`)**.
    - Phân biệt màu sắc trạng thái: *Còn trống*, *Đang sử dụng* (kèm biển số và thời gian đỗ), *Đặt trước (Vé tháng)*, *Bảo trì*.
    - Nhấp trực tiếp vào ô để nhận xe nhanh, làm thủ tục trả xe hoặc quản lý trạng thái vị trí (Admin).
 
 4. **Tổng quan & Biểu đồ phân tích (Dashboard & Analytics)**
    - Thẻ KPI thời gian thực: Chỗ trống sẵn sàng, Xe đang gửi, Doanh thu hôm nay/tháng, Vé tháng hoạt động.
-   - Biểu đồ cột doanh thu 7 ngày gần nhất và biểu đồ tròn tỷ lệ lấp đầy theo loại xe (vẽ bằng Java2D).
+   - Biểu đồ cột doanh thu 7 ngày gần nhất và thanh tiến trình công suất theo loại xe (vẽ bằng Java2D).
 
 5. **Vé tháng, Lịch sử & Xuất báo cáo CSV**
-   - Đăng ký mới, gia hạn, khóa/mở khóa vé tháng, gán ô đỗ cố định (`RESERVED`).
+   - Đăng ký mới, gia hạn, khóa/mở khóa vé tháng.
    - Tra cứu lịch sử đa tiêu chí (khoảng thời gian, loại xe, trạng thái, biển số/mã vé), thống kê tổng doanh thu động theo bộ lọc và xuất báo cáo CSV chuẩn UTF-8 BOM (mở trực tiếp trên Excel).
 
 6. **Cấu hình bảng giá linh hoạt & Nhật ký hệ thống**
-   - Chỉnh trực tiếp đơn giá/giờ, số phút miễn phí đầu, phụ thu qua đêm, mức trần ngày và giá vé tháng cho từng loại xe.
+   - Chỉnh trực tiếp đơn giá/giờ, số phút miễn phí đầu, phụ thu qua đêm và giá vé tháng cho từng loại xe.
    - Tự động lưu nhật ký thao tác (`audit_logs`) và giao dịch SQL Server an toàn bằng JDBC Transaction + Row Lock (`UPDLOCK, ROWLOCK`).
 
 ## Kiến trúc mã nguồn
