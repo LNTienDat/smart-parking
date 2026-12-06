@@ -39,7 +39,6 @@ public class SmartGatePanel extends JPanel {
     private final JLabel monthlyBadge = new JLabel("Kiểm tra vé tháng tự động khi nhập biển số.");
     private final JComboBox<VehicleType> typeInCombo = new JComboBox<>(VehicleType.values());
     private final JComboBox<SpotChoice> spotInCombo = new JComboBox<>();
-    private final JTextField noteInField = new JTextField(16);
     private Timer entryBarrierTimer;
 
     // Thành phần Cổng Ra
@@ -158,12 +157,6 @@ public class SmartGatePanel extends JPanel {
         c.gridx = 1; c.weightx = 1;
         spotInCombo.setFont(Theme.FONT_BODY);
         form.add(spotInCombo, c);
-
-        c.gridx = 0; c.gridy = 4; c.weightx = 0;
-        form.add(boldLabel("Ghi chú:"), c);
-        c.gridx = 1; c.weightx = 1;
-        noteInField.setFont(Theme.FONT_BODY);
-        form.add(noteInField, c);
 
         body.add(form);
         card.add(body, BorderLayout.CENTER);
@@ -390,7 +383,7 @@ public class SmartGatePanel extends JPanel {
             Integer manualSpotId = (spotChoice != null && spotChoice.spot != null) ? spotChoice.spot.getId() : null;
 
             ParkingService.CheckInResult res = parkingService.checkIn(
-                    plate, type, manualSpotId, authService.getCurrentUsername(), noteInField.getText().trim()
+                    plate, type, manualSpotId, authService.getCurrentUsername(), ""
             );
 
             setEntryBarrierOpen(true);
@@ -398,7 +391,6 @@ public class SmartGatePanel extends JPanel {
             cameraPreview.setIcon(new ImageIcon(liveImg));
 
             plateInField.setText("");
-            noteInField.setText("");
             onDataChanged.run();
             TicketReceiptDialog.showEntryTicket(SwingUtilities.getWindowAncestor(this), res.session());
             scheduleEntryBarrierClose();
