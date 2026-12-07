@@ -8,7 +8,6 @@ public record FeeBreakdown(
         long billableHours,
         long baseFee,
         long overnightFee,
-        boolean dailyCapApplied,
         boolean monthlyPassApplied,
         long finalFee,
         String explanation

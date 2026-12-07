@@ -24,7 +24,7 @@ public class PricingDao {
 
     public Map<VehicleType, PricingRule> findAllMap() throws SQLException {
         Map<VehicleType, PricingRule> map = new EnumMap<>(VehicleType.class);
-        String sql = "SELECT vehicle_type, hourly_rate, free_minutes, overnight_surcharge, daily_cap, monthly_price FROM pricing_rules";
+        String sql = "SELECT vehicle_type, hourly_rate, free_minutes, overnight_surcharge, monthly_price FROM pricing_rules";
         try (Connection c = factory.getConnection();
              Statement s = c.createStatement();
              ResultSet rs = s.executeQuery(sql)) {
@@ -37,7 +37,7 @@ public class PricingDao {
     }
 
     public PricingRule findByType(Connection c, VehicleType type) throws SQLException {
-        String sql = "SELECT vehicle_type, hourly_rate, free_minutes, overnight_surcharge, daily_cap, monthly_price FROM pricing_rules WHERE vehicle_type = ?";
+        String sql = "SELECT vehicle_type, hourly_rate, free_minutes, overnight_surcharge, monthly_price FROM pricing_rules WHERE vehicle_type = ?";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, type.getLabel());
             try (ResultSet rs = ps.executeQuery()) {
@@ -54,23 +54,21 @@ public class PricingDao {
     }
 
     public void saveRule(Connection c, PricingRule rule) throws SQLException {
-        String updateSql = "UPDATE pricing_rules SET hourly_rate = ?, free_minutes = ?, overnight_surcharge = ?, daily_cap = ?, monthly_price = ? WHERE vehicle_type = ?";
+        String updateSql = "UPDATE pricing_rules SET hourly_rate = ?, free_minutes = ?, overnight_surcharge = ?, monthly_price = ? WHERE vehicle_type = ?";
         try (PreparedStatement ps = c.prepareStatement(updateSql)) {
             ps.setLong(1, rule.getHourlyRate());
             ps.setInt(2, rule.getFreeMinutes());
             ps.setLong(3, rule.getOvernightSurcharge());
-            ps.setLong(4, rule.getDailyCap());
-            ps.setLong(5, rule.getMonthlyPrice());
-            ps.setString(6, rule.getVehicleType().getLabel());
+            ps.setLong(4, rule.getMonthlyPrice());
+            ps.setString(5, rule.getVehicleType().getLabel());
             if (ps.executeUpdate() == 0) {
                 try (PreparedStatement ins = c.prepareStatement(
-                        "INSERT INTO pricing_rules(vehicle_type, hourly_rate, free_minutes, overnight_surcharge, daily_cap, monthly_price) VALUES(?,?,?,?,?,?)")) {
+                        "INSERT INTO pricing_rules(vehicle_type, hourly_rate, free_minutes, overnight_surcharge, monthly_price) VALUES(?,?,?,?,?)")) {
                     ins.setString(1, rule.getVehicleType().getLabel());
                     ins.setLong(2, rule.getHourlyRate());
                     ins.setInt(3, rule.getFreeMinutes());
                     ins.setLong(4, rule.getOvernightSurcharge());
-                    ins.setLong(5, rule.getDailyCap());
-                    ins.setLong(6, rule.getMonthlyPrice());
+                    ins.setLong(5, rule.getMonthlyPrice());
                     ins.executeUpdate();
                 }
             }
@@ -79,8 +77,8 @@ public class PricingDao {
 
     public static PricingRule defaultRuleFor(VehicleType type) {
         return switch (type) {
-            case CAR -> new PricingRule(VehicleType.CAR, 20_000, 0, 50_000, 200_000, 1_200_000);
-            case MOTORBIKE -> new PricingRule(VehicleType.MOTORBIKE, 5_000, 0, 10_000, 50_000, 120_000);
+            case CAR -> new PricingRule(VehicleType.CAR, 20_000, 0, 50_000, 1_200_000);
+            case MOTORBIKE -> new PricingRule(VehicleType.MOTORBIKE, 5_000, 0, 10_000, 120_000);
         };
     }
 
@@ -90,7 +88,6 @@ public class PricingDao {
                 rs.getLong("hourly_rate"),
                 rs.getInt("free_minutes"),
                 rs.getLong("overnight_surcharge"),
-                rs.getLong("daily_cap"),
                 rs.getLong("monthly_price")
         );
     }

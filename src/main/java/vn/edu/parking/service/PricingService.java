@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
 /**
- * Động cơ tính phí đỗ xe thông minh: hỗ trợ phút miễn phí đầu, làm tròn giờ, phụ thu qua đêm, trần ngày và vé tháng.
+ * Động cơ tính phí đỗ xe thông minh: hỗ trợ phút miễn phí đầu, làm tròn giờ, phụ thu qua đêm và vé tháng.
  */
 public class PricingService {
 
@@ -29,7 +29,6 @@ public class PricingService {
                     0,
                     0,
                     0,
-                    false,
                     true,
                     0,
                     "Miễn phí lượt gửi (Xe sử dụng vé tháng còn hiệu lực)"
@@ -43,7 +42,6 @@ public class PricingService {
                     0,
                     0,
                     false,
-                    false,
                     0,
                     "Miễn phí trong " + rule.getFreeMinutes() + " phút đầu tiên"
             );
@@ -56,15 +54,6 @@ public class PricingService {
         long overnightFee = Amounts.multiply(nights, Math.max(0, rule.getOvernightSurcharge()));
 
         long total = Amounts.add(baseFee, overnightFee);
-        boolean capApplied = false;
-        if (rule.getDailyCap() > 0) {
-            long days = Math.max(1, (billableHours + 23) / 24);
-            long maxAllowed = Amounts.multiply(days, rule.getDailyCap());
-            if (total > maxAllowed) {
-                total = maxAllowed;
-                capApplied = true;
-            }
-        }
 
         StringBuilder explanation = new StringBuilder();
         explanation.append(billableHours).append(" giờ x ").append(FormatUtil.money(rule.getHourlyRate()));
@@ -72,16 +61,12 @@ public class PricingService {
             explanation.append(" + phụ thu qua đêm (").append(nights).append(" đêm): ")
                     .append(FormatUtil.money(overnightFee));
         }
-        if (capApplied) {
-            explanation.append(" (đã áp dụng mức trần ngày ").append(FormatUtil.money(rule.getDailyCap())).append("/ngày)");
-        }
 
         return new FeeBreakdown(
                 totalMinutes,
                 billableHours,
                 baseFee,
                 overnightFee,
-                capApplied,
                 false,
                 total,
                 explanation.toString()

@@ -247,7 +247,7 @@ class AdditionalRegressionTest {
     @Test void financialOverflowNeverRecordsNegativeCharge() throws Exception {
         var in=service.checkIn("51H12345",VehicleType.CAR,null,"admin","").session();
         var rule=service.getPricingRules().get(VehicleType.CAR);
-        rule.setHourlyRate(Long.MAX_VALUE); rule.setDailyCap(0); rule.setOvernightSurcharge(0);
+        rule.setHourlyRate(Long.MAX_VALUE); rule.setOvernightSurcharge(0);
         service.savePricingRule(rule,"admin"); clock.advance(7200);
         assertThrows(IllegalArgumentException.class,()->service.checkOut(in.getId(),"Tiền mặt","admin"));
         assertStillParked(in);

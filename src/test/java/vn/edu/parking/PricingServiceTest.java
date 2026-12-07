@@ -15,7 +15,7 @@ class PricingServiceTest {
 
     @Test
     void chargesNextHourAsSoonAsBoundaryIsExceeded() {
-        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 5_000, 0, 10_000, 50_000, 120_000);
+        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 5_000, 0, 10_000, 120_000);
         LocalDateTime in = LocalDateTime.of(2026, 11, 17, 8, 0);
         assertEquals(5_000, service.calculate(in, in.plusHours(1), rule, false).finalFee());
         assertEquals(10_000, service.calculate(in, in.plusHours(1).plusNanos(1), rule, false).finalFee());
@@ -24,7 +24,7 @@ class PricingServiceTest {
 
     @Test
     void freePeriodEndsImmediatelyAfterItsExactBoundary() {
-        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 3_000, 15, 5_000, 35_000, 80_000);
+        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 3_000, 15, 5_000, 80_000);
         LocalDateTime in = LocalDateTime.of(2026, 11, 17, 9, 0);
         assertEquals(0, service.calculate(in, in.plusMinutes(15), rule, false).finalFee());
         assertEquals(3_000, service.calculate(in, in.plusMinutes(15).plusNanos(1), rule, false).finalFee());
@@ -33,7 +33,7 @@ class PricingServiceTest {
 
     @Test
     void roundsUpToFullHourAndAppliesMinimumOneHour() {
-        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 5_000, 0, 10_000, 50_000, 120_000);
+        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 5_000, 0, 10_000, 120_000);
         LocalDateTime in = LocalDateTime.of(2026, 11, 17, 8, 0);
 
         FeeBreakdown f1 = service.calculate(in, in.plusMinutes(5), rule, false);
@@ -47,7 +47,7 @@ class PricingServiceTest {
 
     @Test
     void appliesFreeMinutesWhenConfigured() {
-        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 3_000, 15, 5_000, 35_000, 80_000);
+        PricingRule rule = new PricingRule(VehicleType.MOTORBIKE, 3_000, 15, 5_000, 80_000);
         LocalDateTime in = LocalDateTime.of(2026, 11, 17, 9, 0);
 
         FeeBreakdown free = service.calculate(in, in.plusMinutes(15), rule, false);
@@ -58,25 +58,23 @@ class PricingServiceTest {
     }
 
     @Test
-    void appliesOvernightSurchargeAndDailyCap() {
-        PricingRule rule = new PricingRule(VehicleType.CAR, 20_000, 0, 50_000, 200_000, 1_200_000);
+    void appliesOvernightSurcharge() {
+        PricingRule rule = new PricingRule(VehicleType.CAR, 20_000, 0, 50_000, 1_200_000);
         LocalDateTime in = LocalDateTime.of(2026, 11, 17, 22, 0);
         LocalDateTime out = LocalDateTime.of(2026, 11, 18, 2, 0); // 4 hours, 1 overnight -> 80k + 50k = 130k
 
         FeeBreakdown overnight = service.calculate(in, out, rule, false);
         assertEquals(50_000, overnight.overnightFee());
         assertEquals(130_000, overnight.finalFee());
-        assertFalse(overnight.dailyCapApplied());
 
-        // 15 hours + overnight -> 300k + 50k = 350k -> capped at 200k/day
-        FeeBreakdown capped = service.calculate(in, in.plusHours(15), rule, false);
-        assertTrue(capped.dailyCapApplied());
-        assertEquals(200_000, capped.finalFee());
+        // 15 hours + 1 overnight -> 300k + 50k = 350k
+        FeeBreakdown longStay = service.calculate(in, in.plusHours(15), rule, false);
+        assertEquals(350_000, longStay.finalFee());
     }
 
     @Test
     void monthlyPassIsAlwaysFree() {
-        PricingRule rule = new PricingRule(VehicleType.CAR, 20_000, 0, 50_000, 200_000, 1_200_000);
+        PricingRule rule = new PricingRule(VehicleType.CAR, 20_000, 0, 50_000, 1_200_000);
         LocalDateTime in = LocalDateTime.of(2026, 11, 17, 7, 0);
 
         FeeBreakdown pass = service.calculate(in, in.plusHours(10), rule, true);

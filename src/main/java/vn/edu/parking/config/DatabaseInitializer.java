@@ -112,7 +112,6 @@ public class DatabaseInitializer {
                         hourly_rate BIGINT NOT NULL,
                         free_minutes INT NOT NULL DEFAULT 0,
                         overnight_surcharge BIGINT NOT NULL DEFAULT 0,
-                        daily_cap BIGINT NOT NULL DEFAULT 0,
                         monthly_price BIGINT NOT NULL DEFAULT 0
                     )
                     """);
@@ -253,7 +252,6 @@ public class DatabaseInitializer {
                         hourly_rate BIGINT NOT NULL,
                         free_minutes INT NOT NULL DEFAULT 0,
                         overnight_surcharge BIGINT NOT NULL DEFAULT 0,
-                        daily_cap BIGINT NOT NULL DEFAULT 0,
                         monthly_price BIGINT NOT NULL DEFAULT 0
                     )
                     """);
@@ -342,22 +340,21 @@ public class DatabaseInitializer {
         if (count(c, "SELECT COUNT(*) FROM pricing_rules") > 0) {
             return;
         }
-        String sql = "INSERT INTO pricing_rules(vehicle_type, hourly_rate, free_minutes, overnight_surcharge, daily_cap, monthly_price) VALUES(?,?,?,?,?,?)";
+        String sql = "INSERT INTO pricing_rules(vehicle_type, hourly_rate, free_minutes, overnight_surcharge, monthly_price) VALUES(?,?,?,?,?)";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            addPricing(ps, VehicleType.MOTORBIKE, 5_000, 0, 10_000, 50_000, 120_000);
-            addPricing(ps, VehicleType.CAR, 20_000, 0, 50_000, 200_000, 1_200_000);
+            addPricing(ps, VehicleType.MOTORBIKE, 5_000, 0, 10_000, 120_000);
+            addPricing(ps, VehicleType.CAR, 20_000, 0, 50_000, 1_200_000);
             ps.executeBatch();
         }
     }
 
     private void addPricing(PreparedStatement ps, VehicleType type, long hourly, int freeMin,
-                            long overnight, long dailyCap, long monthly) throws SQLException {
+                            long overnight, long monthly) throws SQLException {
         ps.setString(1, type.getLabel());
         ps.setLong(2, hourly);
         ps.setInt(3, freeMin);
         ps.setLong(4, overnight);
-        ps.setLong(5, dailyCap);
-        ps.setLong(6, monthly);
+        ps.setLong(5, monthly);
         ps.addBatch();
     }
 

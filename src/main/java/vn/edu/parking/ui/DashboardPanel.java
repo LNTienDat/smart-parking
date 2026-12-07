@@ -127,7 +127,6 @@ public class DashboardPanel extends JPanel {
                         sb.append(" (miễn phí ").append(r.getFreeMinutes()).append(" phút đầu)");
                     }
                     sb.append(" • Phụ thu qua đêm: ").append(FormatUtil.money(r.getOvernightSurcharge()))
-                            .append(" • Trần ngày: ").append(r.getDailyCap() > 0 ? FormatUtil.money(r.getDailyCap()) : "Không giới hạn")
                             .append(" • Vé tháng: ").append(FormatUtil.money(r.getMonthlyPrice()))
                             .append("<br>");
                 }

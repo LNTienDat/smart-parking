@@ -354,7 +354,7 @@ public class ParkingService {
         for (PricingRule rule : rules) {
             if (rule == null || rule.getVehicleType() == null) throw new IllegalArgumentException("Vui lòng chọn loại xe.");
             if (rule.getHourlyRate() < 0 || rule.getFreeMinutes() < 0 || rule.getOvernightSurcharge() < 0
-                    || rule.getDailyCap() < 0 || rule.getMonthlyPrice() < 0) {
+                    || rule.getMonthlyPrice() < 0) {
                 throw new IllegalArgumentException("Các mức giá và thời gian không được âm.");
             }
         }

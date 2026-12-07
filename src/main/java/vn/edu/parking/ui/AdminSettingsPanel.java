@@ -246,7 +246,6 @@ public class AdminSettingsPanel extends JPanel {
                         parseGroupedLong(f[0].getText()),
                         Integer.parseInt(f[1].getText().trim()),
                         parseGroupedLong(f[2].getText()),
-                        0L,
                         parseGroupedLong(f[3].getText())
                 );
                 rules.add(rule);

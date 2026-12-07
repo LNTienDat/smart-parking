@@ -8,19 +8,17 @@ public class PricingRule {
     private long hourlyRate;
     private int freeMinutes;
     private long overnightSurcharge;
-    private long dailyCap;
     private long monthlyPrice;
 
     public PricingRule() {
     }
 
     public PricingRule(VehicleType vehicleType, long hourlyRate, int freeMinutes,
-                       long overnightSurcharge, long dailyCap, long monthlyPrice) {
+                       long overnightSurcharge, long monthlyPrice) {
         this.vehicleType = vehicleType;
         this.hourlyRate = hourlyRate;
         this.freeMinutes = freeMinutes;
         this.overnightSurcharge = overnightSurcharge;
-        this.dailyCap = dailyCap;
         this.monthlyPrice = monthlyPrice;
     }
 
@@ -54,14 +52,6 @@ public class PricingRule {
 
     public void setOvernightSurcharge(long overnightSurcharge) {
         this.overnightSurcharge = overnightSurcharge;
-    }
-
-    public long getDailyCap() {
-        return dailyCap;
-    }
-
-    public void setDailyCap(long dailyCap) {
-        this.dailyCap = dailyCap;
     }
 
     public long getMonthlyPrice() {
