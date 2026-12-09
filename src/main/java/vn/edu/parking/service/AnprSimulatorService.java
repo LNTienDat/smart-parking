@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 public class AnprSimulatorService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Pattern STRICT_PLATE_PATTERN =
-            Pattern.compile("(?<![A-Z0-9])([0-9]{2}[A-Z]{1,2}[0-9]?)[-_.\\s,]*([0-9]{3,5}(?:\\.[0-9]{2})?)(?![A-Z0-9])");
+            Pattern.compile("(?<![A-Z0-9])([0-9]{2}[A-Z]{1,2}[0-9]??)[-_.\\s,]*([0-9]{3}\\.[0-9]{2}|[0-9]{4,5})(?![A-Z0-9])");
     private static final Pattern LENIENT_PLATE_PATTERN =
             Pattern.compile("(?<![A-Z0-9])([0-9OILZSBG]{2}[A-Z0-9]{1,3})[-_.\\s,+~]*([0-9OILZSBGDQ]{4,5}(?:\\.[0-9OILZSBGDQ]{2})?|[0-9OILZSBGDQ]{3}\\.[0-9OILZSBGDQ]{2})(?![A-Z0-9])");
 
@@ -126,24 +126,27 @@ public class AnprSimulatorService {
             tess.setVariable("tessedit_char_whitelist", "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-.");
             tess.setVariable("user_defined_dpi", "300");
 
-            // Danh sách ứng viên cần thử theo thứ tự ưu tiên
+            // Danh sách ứng viên cần thử theo thứ tự ưu tiên:
+            // 1. Ảnh gốc trực tiếp & tăng tương phản nhẹ (nhanh và chuẩn nhất cho ảnh rõ biển)
             List<Map.Entry<Rectangle, BufferedImage>> attempts = new ArrayList<>();
-            List<Rectangle> regionBoxes = findPlateCandidateBoxes(rawImage);
+            attempts.add(Map.entry(new Rectangle(0, 0, 0, 0), rawImage));
+            attempts.add(Map.entry(new Rectangle(0, 0, 0, 0), upscaleAndPad(rawImage, 700, 24)));
+            attempts.add(Map.entry(new Rectangle(0, 0, 0, 0), toContrastGrayWithPad(rawImage, 700, 24)));
 
-            // 1. Các vùng khoanh vùng biển số (tối ưu cho ảnh xe chụp xa, biển 2 dòng vuông hoặc biển nghiêng)
+            // 2. Các vùng khoanh vùng biển số (tối ưu cho ảnh xe chụp xa, biển 2 dòng vuông hoặc biển nghiêng/bóng)
+            List<Rectangle> regionBoxes = findPlateCandidateBoxes(rawImage);
             for (Rectangle box : regionBoxes) {
                 BufferedImage crop = rawImage.getSubimage(box.x, box.y, box.width, box.height);
-                attempts.add(Map.entry(box, upscaleAndPad(crop, 420, 32)));
-                attempts.add(Map.entry(box, toContrastGrayWithPad(crop, 420, 32)));
-                attempts.add(Map.entry(box, toAdaptiveBinaryWithPad(crop, 420, 32, 12)));
-                attempts.add(Map.entry(box, toContrastGrayWithPad(rotateImage(crop, -5), 420, 32)));
-                attempts.add(Map.entry(box, toContrastGrayWithPad(rotateImage(crop, 5), 420, 32)));
+                attempts.add(Map.entry(box, upscaleAndPad(crop, 420, 24)));
+                attempts.add(Map.entry(box, toContrastGrayWithPad(crop, 420, 24)));
             }
-
-            // 2. Toàn ảnh (tối ưu cho ảnh chụp cận cảnh biển số)
-            attempts.add(Map.entry(new Rectangle(0, 0, 0, 0), upscaleAndPad(rawImage, 700, 32)));
-            attempts.add(Map.entry(new Rectangle(0, 0, 0, 0), toContrastGrayWithPad(rawImage, 700, 32)));
-            attempts.add(Map.entry(new Rectangle(0, 0, 0, 0), toAdaptiveBinaryWithPad(rawImage, 700, 32, 14)));
+            for (Rectangle box : regionBoxes) {
+                BufferedImage crop = rawImage.getSubimage(box.x, box.y, box.width, box.height);
+                attempts.add(Map.entry(box, toAdaptiveBinaryWithPad(crop, 420, 24, 12)));
+                attempts.add(Map.entry(box, toContrastGrayWithPad(rotateImage(crop, -5), 420, 24)));
+                attempts.add(Map.entry(box, toContrastGrayWithPad(rotateImage(crop, 5), 420, 24)));
+            }
+            attempts.add(Map.entry(new Rectangle(0, 0, 0, 0), toAdaptiveBinaryWithPad(rawImage, 700, 24, 14)));
 
             // Pass 1: Strict match với PSM_SINGLE_BLOCK (6) hoặc PSM_SPARSE_TEXT (11)
             List<String> lenientTexts = new ArrayList<>();
