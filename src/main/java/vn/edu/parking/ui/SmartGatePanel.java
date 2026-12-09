@@ -114,7 +114,7 @@ public class SmartGatePanel extends JPanel {
         JButton simCamBtn = Theme.button("Quét Camera giả lập", new Color(14, 116, 144));
         simCamBtn.addActionListener(e -> runSimulatedCamera());
         JButton uploadCamBtn = Theme.secondaryButton("Tải ảnh biển số...");
-        uploadCamBtn.addActionListener(e -> uploadLicensePlateImage());
+        uploadCamBtn.addActionListener(e -> uploadLicensePlateImage(uploadCamBtn));
         camBtns.add(simCamBtn);
         camBtns.add(uploadCamBtn);
         camBox.add(camBtns, BorderLayout.SOUTH);
@@ -336,7 +336,7 @@ public class SmartGatePanel extends JPanel {
         cameraPreview.setIcon(new ImageIcon(img));
     }
 
-    private void uploadLicensePlateImage() {
+    private void uploadLicensePlateImage(JButton uploadCamBtn) {
         JFileChooser fc = new JFileChooser();
         fc.setDialogTitle("Chọn ảnh biển số xe");
         if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
@@ -349,16 +349,38 @@ public class SmartGatePanel extends JPanel {
                 Theme.showError(this, "Không đọc được tệp ảnh đã chọn.");
                 return;
             }
-            AnprSimulatorService.CameraCapture cap = anprService.analyzeUploadedImage(file, raw);
-            cameraPreview.setIcon(new ImageIcon(cap.frameImage()));
-            if (cap.detectedPlate() != null && !cap.detectedPlate().isBlank()) {
-                plateInField.setText(cap.detectedPlate());
-                if (cap.suggestedType() != null) {
-                    typeInCombo.setSelectedItem(cap.suggestedType());
+            uploadCamBtn.setEnabled(false);
+            uploadCamBtn.setText("Đang nhận diện...");
+            new SwingWorker<AnprSimulatorService.CameraCapture, Void>() {
+                @Override
+                protected AnprSimulatorService.CameraCapture doInBackground() {
+                    return anprService.analyzeUploadedImage(file, raw);
                 }
-                checkMonthlyPassHintAsync();
-            }
+
+                @Override
+                protected void done() {
+                    uploadCamBtn.setEnabled(true);
+                    uploadCamBtn.setText("Tải ảnh biển số...");
+                    try {
+                        AnprSimulatorService.CameraCapture cap = get();
+                        cameraPreview.setIcon(new ImageIcon(cap.frameImage()));
+                        if (cap.detectedPlate() != null && !cap.detectedPlate().isBlank()) {
+                            plateInField.setText(cap.detectedPlate());
+                            if (cap.suggestedType() != null) {
+                                typeInCombo.setSelectedItem(cap.suggestedType());
+                            }
+                        } else {
+                            plateInField.setText("");
+                        }
+                        checkMonthlyPassHintAsync();
+                    } catch (Exception ex) {
+                        Theme.showError(SmartGatePanel.this, "Lỗi nhận diện ảnh: " + ex.getMessage());
+                    }
+                }
+            }.execute();
         } catch (Exception ex) {
+            uploadCamBtn.setEnabled(true);
+            uploadCamBtn.setText("Tải ảnh biển số...");
             Theme.showError(this, "Lỗi tải ảnh: " + ex.getMessage());
         }
     }
