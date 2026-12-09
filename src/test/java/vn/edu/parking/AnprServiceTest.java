@@ -51,6 +51,28 @@ class AnprServiceTest {
     }
 
     @Test
+    void detectsTiltedAndShadowedTwoLineCarPlate() {
+        BufferedImage img = new BufferedImage(520, 360, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(new Color(30, 35, 42));
+        g.fillRect(0, 0, 520, 360);
+        g.rotate(Math.toRadians(-4.5), 260, 180);
+        GradientPaint gp = new GradientPaint(120, 80, new Color(175, 180, 185), 400, 280, new Color(245, 245, 245));
+        g.setPaint(gp);
+        g.fillRoundRect(120, 75, 280, 210, 18, 18);
+        g.setColor(new Color(20, 20, 20));
+        g.setFont(new Font("SansSerif", Font.BOLD, 62));
+        g.drawString("51H", 200, 165);
+        g.drawString("919.91", 160, 250);
+        g.dispose();
+
+        AnprSimulatorService.CameraCapture cap = anpr.analyzeUploadedImage(new File("anh_chup_tay.jpg"), img);
+        assertEquals("51H-919.91", cap.detectedPlate());
+        assertEquals(VehicleType.CAR, cap.suggestedType());
+    }
+
+    @Test
     void fallsBackToFilenameWhenImageHasNoText() {
         BufferedImage blank = new BufferedImage(200, 100, BufferedImage.TYPE_INT_RGB);
         AnprSimulatorService.CameraCapture cap = anpr.analyzeUploadedImage(new File("51H-886.99.png"), blank);
