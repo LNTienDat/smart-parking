@@ -6,6 +6,7 @@ import vn.edu.parking.model.ParkingSession;
 import vn.edu.parking.model.ParkingSpot;
 import vn.edu.parking.model.SpotStatus;
 import vn.edu.parking.model.VehicleType;
+import vn.edu.parking.service.AnprSimulatorService;
 import vn.edu.parking.service.AuthService;
 import vn.edu.parking.service.ParkingService;
 import vn.edu.parking.service.FeeChangedException;
@@ -17,20 +18,23 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
+import java.awt.image.BufferedImage;
 import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Màn hình Cổng thông minh: điều khiển Cổng vào (Nhận xe + Cấp vé QR)
+ * Màn hình Cổng thông minh: điều khiển Cổng vào (Camera ANPR giả lập + Nhận xe + Cấp vé QR)
  * và Cổng ra (Tra cứu nhanh + Tính phí tự động + Thanh toán QR + Mở Barie).
  */
 public class SmartGatePanel extends JPanel {
     private final ParkingService parkingService;
     private final AuthService authService;
+    private final AnprSimulatorService anprService = new AnprSimulatorService();
     private final Runnable onDataChanged;
 
     // Thành phần Cổng Vào
     private final JLabel entryBarrierBadge = createBarrierBadge("BARIE CỔNG VÀO: ĐANG ĐÓNG", Theme.DANGER);
+    private final JLabel cameraPreview = new JLabel("", SwingConstants.CENTER);
     private final JTextField plateInField = new JTextField(16);
     private final JLabel monthlyBadge = new JLabel("Kiểm tra vé tháng tự động khi nhập biển số.");
     private final JComboBox<VehicleType> typeInCombo = new JComboBox<>(VehicleType.values());
@@ -74,6 +78,8 @@ public class SmartGatePanel extends JPanel {
         split.add(buildEntryGatePanel());
         split.add(buildExitGatePanel());
         add(split, BorderLayout.CENTER);
+
+        showDefaultCameraFrame();
     }
 
     private JPanel buildEntryGatePanel() {
@@ -92,6 +98,25 @@ public class SmartGatePanel extends JPanel {
         JPanel body = new JPanel();
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
         body.setOpaque(false);
+
+        // Khung Camera ANPR giả lập
+        JPanel camBox = new JPanel(new BorderLayout(0, 6));
+        camBox.setOpaque(false);
+        cameraPreview.setPreferredSize(new Dimension(420, 155));
+        cameraPreview.setMinimumSize(new Dimension(320, 145));
+        cameraPreview.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1, true));
+        cameraPreview.setOpaque(true);
+        cameraPreview.setBackground(new Color(15, 23, 42));
+        camBox.add(cameraPreview, BorderLayout.CENTER);
+
+        JPanel camBtns = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        camBtns.setOpaque(false);
+        JButton simCamBtn = Theme.button("Quét Camera giả lập", new Color(14, 116, 144));
+        simCamBtn.addActionListener(e -> runSimulatedCamera());
+        camBtns.add(simCamBtn);
+        camBox.add(camBtns, BorderLayout.SOUTH);
+        body.add(camBox);
+        body.add(Box.createVerticalStrut(10));
 
         // Form nhập xe vào
         JPanel form = new JPanel(new GridBagLayout());
@@ -303,6 +328,19 @@ public class SmartGatePanel extends JPanel {
         pendingManualSpotId = null;
     }
 
+    private void showDefaultCameraFrame() {
+        BufferedImage img = anprService.renderSimulatedCameraFrame("SAN SANG QUET", VehicleType.CAR, "CAM-GATE-01 [STANDBY]");
+        cameraPreview.setIcon(new ImageIcon(img));
+    }
+
+    private void runSimulatedCamera() {
+        VehicleType t = (VehicleType) typeInCombo.getSelectedItem();
+        AnprSimulatorService.CameraCapture cap = anprService.simulateGateCapture(t);
+        cameraPreview.setIcon(new ImageIcon(cap.frameImage()));
+        plateInField.setText(cap.detectedPlate());
+        typeInCombo.setSelectedItem(cap.suggestedType());
+    }
+
     private void checkMonthlyPassHintAsync() {
         String plate = FormatUtil.normalizePlate(plateInField.getText());
         if (!FormatUtil.isValidPlate(plate)) {
@@ -349,6 +387,8 @@ public class SmartGatePanel extends JPanel {
             );
 
             setEntryBarrierOpen(true);
+            BufferedImage liveImg = anprService.renderSimulatedCameraFrame(res.session().getPlate(), type, "CAM-GATE-01 [PASSED]");
+            cameraPreview.setIcon(new ImageIcon(liveImg));
 
             plateInField.setText("");
             onDataChanged.run();

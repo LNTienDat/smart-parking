@@ -25,7 +25,7 @@ Chế độ H2 lưu dữ liệu trong bộ nhớ: dữ liệu demo được tạ
      - Nhân viên trực cổng: `nhanvien` / `123456`
 
 2. **Cổng thông minh (Smart Gate - Check-in & Check-out)**
-   - **Nhận xe nhanh chóng**: Nhập biển số xe, tự động chuẩn hóa định dạng, chọn loại xe và vị trí đỗ trống cụ thể.
+   - **Mô phỏng Camera nhận diện biển số (ANPR)**: Quét giả lập khung hình camera trực tiếp tại cổng vào để điền nhanh biển số mẫu.
    - **Điều khiển Barie Cổng vào / Cổng ra**: Trạng thái mở/đóng trực quan theo từng giao dịch.
    - **Vé gửi xe thông minh (QR Code)**: Tự sinh mã vé duy nhất (`SP-yyMMdd-<16 ký tự hex>`) kèm ảnh QR Code, hỗ trợ xuất/lưu ảnh PNG.
    - **Nhận diện Vé tháng tự động**: Cảnh báo xe có vé tháng còn hạn.
@@ -57,7 +57,7 @@ src/
 │   ├── config/                  # Cấu hình kết nối DB, ConnectionFactory & DatabaseInitializer
 │   ├── model/                   # Các thực thể & DTO (Spot, Session, PricingRule, MonthlyPass, User, Stats)
 │   ├── dao/                     # Truy xuất dữ liệu JDBC (SQL Server & H2 cho test)
-│   ├── service/                 # Nghiệp vụ (Check-in/out transaction, tính phí, phân quyền)
+│   ├── service/                 # Nghiệp vụ (Check-in/out transaction, tính phí, phân quyền, ANPR giả lập)
 │   ├── ui/                      # Giao diện Swing hiện đại (Dashboard, SmartGate, Map, Passes, History, Admin)
 │   └── util/                    # Băm mật khẩu, QR Code (ZXing), Export CSV, định dạng dữ liệu
 └── test/java/vn/edu/parking/    # Unit test & Integration test (JUnit 5 + H2 In-Memory)
