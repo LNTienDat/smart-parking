@@ -1,9 +1,10 @@
 package vn.edu.parking.model;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * Thông tin một vị trí đỗ xe và xe đang đỗ tại vị trí đó (nếu có).
+ * Thông tin một vị trí đỗ xe, xe đang đỗ hoặc vé tháng đặt trước tại vị trí đó (nếu có).
  */
 public class ParkingSpot {
     private int id;
@@ -16,6 +17,10 @@ public class ParkingSpot {
     private String currentTicketCode;
     private Long currentSessionId;
     private LocalDateTime currentCheckin;
+    private String reservedPlate;
+    private String reservedOwnerName;
+    private String reservedPhone;
+    private LocalDate reservedEndDate;
 
     public ParkingSpot() {
     }
@@ -107,5 +112,37 @@ public class ParkingSpot {
 
     public void setCurrentCheckin(LocalDateTime currentCheckin) {
         this.currentCheckin = currentCheckin;
+    }
+
+    public String getReservedPlate() {
+        return reservedPlate;
+    }
+
+    public void setReservedPlate(String reservedPlate) {
+        this.reservedPlate = reservedPlate;
+    }
+
+    public String getReservedOwnerName() {
+        return reservedOwnerName;
+    }
+
+    public void setReservedOwnerName(String reservedOwnerName) {
+        this.reservedOwnerName = reservedOwnerName;
+    }
+
+    public String getReservedPhone() {
+        return reservedPhone;
+    }
+
+    public void setReservedPhone(String reservedPhone) {
+        this.reservedPhone = reservedPhone;
+    }
+
+    public LocalDate getReservedEndDate() {
+        return reservedEndDate;
+    }
+
+    public void setReservedEndDate(LocalDate reservedEndDate) {
+        this.reservedEndDate = reservedEndDate;
     }
 }

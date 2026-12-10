@@ -296,6 +296,9 @@ public class SmartGatePanel extends JPanel {
         }
         this.pendingManualSpotId = spot.getId();
         typeInCombo.setSelectedItem(spot.getVehicleType());
+        if (spot.getReservedPlate() != null && !spot.getReservedPlate().isBlank()) {
+            plateInField.setText(spot.getReservedPlate());
+        }
         populateSpotChoices();
         plateInField.requestFocusInWindow();
     }

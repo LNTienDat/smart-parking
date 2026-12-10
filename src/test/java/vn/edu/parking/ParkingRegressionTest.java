@@ -291,4 +291,22 @@ class ParkingRegressionTest {
         assertEquals(5_000, outExpired.getFee());
         assertFalse(outExpired.isMonthlyPass());
     }
+
+    @Test
+    void findAllWithOccupancyIncludesMonthlyPassDetailsForReservedSpots() throws Exception {
+        ParkingSpot targetSpot = spots.findAllWithOccupancy().stream()
+                .filter(s -> s.getVehicleType() == VehicleType.CAR && s.getStatus() == SpotStatus.AVAILABLE)
+                .findFirst().orElseThrow();
+        service.registerMonthlyPass("51H-889.99", VehicleType.CAR, "Trần Minh Anh", "0909123456",
+                LocalDate.now(), 1, targetSpot.getId(), "admin");
+
+        ParkingSpot updated = spots.findAllWithOccupancy().stream()
+                .filter(s -> s.getId() == targetSpot.getId())
+                .findFirst().orElseThrow();
+        assertEquals(SpotStatus.RESERVED, updated.getStatus());
+        assertEquals("51H-889.99", updated.getReservedPlate());
+        assertEquals("Trần Minh Anh", updated.getReservedOwnerName());
+        assertEquals("0909123456", updated.getReservedPhone());
+        assertNotNull(updated.getReservedEndDate());
+    }
 }

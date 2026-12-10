@@ -29,28 +29,51 @@ public class SpotDao {
     public List<ParkingSpot> findAllWithOccupancy() throws SQLException {
         String sql = """
                 SELECT p.id, p.code, p.zone, p.type, p.status, p.occupied,
-                       s.id AS session_id, s.plate, s.ticket_code, s.checkin
+                       s.id AS session_id, s.plate, s.ticket_code, s.checkin,
+                       mp.plate AS mp_plate, mp.owner_name AS mp_owner_name,
+                       mp.phone AS mp_phone, mp.end_date AS mp_end_date
                 FROM spots p
                 LEFT JOIN sessions s ON s.spot_id = p.id AND s.status = 'PARKED'
+                LEFT JOIN monthly_passes mp ON mp.assigned_spot_id = p.id
+                    AND mp.active = ? AND mp.start_date <= ? AND mp.end_date >= ?
                 ORDER BY p.zone, p.code
                 """;
         List<ParkingSpot> list = new ArrayList<>();
+        java.util.Set<Integer> seenSpotIds = new java.util.HashSet<>();
+        Date today = Date.valueOf(LocalDate.now());
         try (Connection c = factory.getConnection();
-             Statement st = c.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-            while (rs.next()) {
-                ParkingSpot spot = mapSpot(rs);
-                long sid = rs.getLong("session_id");
-                if (!rs.wasNull()) {
-                    spot.setCurrentSessionId(sid);
-                    spot.setCurrentPlate(rs.getString("plate"));
-                    spot.setCurrentTicketCode(rs.getString("ticket_code"));
-                    Timestamp ts = rs.getTimestamp("checkin");
-                    if (ts != null) {
-                        spot.setCurrentCheckin(ts.toLocalDateTime());
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setBoolean(1, true);
+            ps.setDate(2, today);
+            ps.setDate(3, today);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ParkingSpot spot = mapSpot(rs);
+                    if (!seenSpotIds.add(spot.getId())) {
+                        continue;
                     }
+                    long sid = rs.getLong("session_id");
+                    if (!rs.wasNull()) {
+                        spot.setCurrentSessionId(sid);
+                        spot.setCurrentPlate(rs.getString("plate"));
+                        spot.setCurrentTicketCode(rs.getString("ticket_code"));
+                        Timestamp ts = rs.getTimestamp("checkin");
+                        if (ts != null) {
+                            spot.setCurrentCheckin(ts.toLocalDateTime());
+                        }
+                    }
+                    String mpPlate = rs.getString("mp_plate");
+                    if (mpPlate != null) {
+                        spot.setReservedPlate(mpPlate);
+                        spot.setReservedOwnerName(rs.getString("mp_owner_name"));
+                        spot.setReservedPhone(rs.getString("mp_phone"));
+                        Date mpEnd = rs.getDate("mp_end_date");
+                        if (mpEnd != null) {
+                            spot.setReservedEndDate(mpEnd.toLocalDate());
+                        }
+                    }
+                    list.add(spot);
                 }
-                list.add(spot);
             }
         }
         return list;

@@ -193,7 +193,7 @@ public class ParkingMapPanel extends JPanel {
 
         JPanel card = new JPanel(new BorderLayout(0, 4));
         card.setBackground(bg);
-        card.setPreferredSize(new Dimension(170, 108));
+        card.setPreferredSize(new Dimension(178, 114));
         card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         card.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(4, 1, 1, 1, accent),
@@ -216,11 +216,24 @@ public class ParkingMapPanel extends JPanel {
             String dur = spot.getCurrentCheckin() != null
                     ? FormatUtil.duration(spot.getCurrentCheckin(), LocalDateTime.now())
                     : "";
-            centerHtml = "<html><b style='color:#b91c1c;font-size:12px'>" + spot.getCurrentPlate()
-                    + "</b><br><span style='color:#64748b;font-size:10px'>Đã đỗ: " + dur + "</span></html>";
+            centerHtml = "<html><b style='color:#b91c1c;font-size:12px'>" + escHtml(spot.getCurrentPlate())
+                    + "</b><br><span style='color:#64748b;font-size:10px'>Đã đỗ: " + escHtml(dur) + "</span></html>";
+        } else if (spot.getStatus() == SpotStatus.RESERVED && spot.getReservedPlate() != null) {
+            String owner = spot.getReservedOwnerName() != null ? spot.getReservedOwnerName() : "Khách vé tháng";
+            String phone = (spot.getReservedPhone() != null && !spot.getReservedPhone().isBlank())
+                    ? spot.getReservedPhone()
+                    : "Chưa có SĐT";
+            centerHtml = "<html><b style='color:#b45309;font-size:12px'>" + escHtml(spot.getReservedPlate())
+                    + "</b><br><span style='color:#334155;font-size:10px'>" + escHtml(owner) + "</span>"
+                    + "<br><span style='color:#64748b;font-size:10px'>SĐT: " + escHtml(phone) + "</span></html>";
+            String hsd = spot.getReservedEndDate() != null ? FormatUtil.date(spot.getReservedEndDate()) : "-";
+            card.setToolTipText("<html><b>Vé tháng đặt trước</b><br>Biển số: " + escHtml(spot.getReservedPlate())
+                    + "<br>Chủ xe: " + escHtml(owner)
+                    + "<br>SĐT: " + escHtml(phone)
+                    + "<br>HSD: " + escHtml(hsd) + "</html>");
         } else {
-            centerHtml = "<html><b>" + spot.getStatus().getLabel() + "</b><br>"
-                    + "<span style='color:#64748b;font-size:10px'>" + spot.getZone() + "</span></html>";
+            centerHtml = "<html><b>" + escHtml(spot.getStatus().getLabel()) + "</b><br>"
+                    + "<span style='color:#64748b;font-size:10px'>" + escHtml(spot.getZone()) + "</span></html>";
         }
         JLabel midLbl = new JLabel(centerHtml);
         midLbl.setFont(new Font("Segoe UI", Font.PLAIN, 12));
@@ -253,11 +266,11 @@ public class ParkingMapPanel extends JPanel {
         }
 
         if (spot.getStatus() == SpotStatus.AVAILABLE || spot.getStatus() == SpotStatus.RESERVED) {
+            String detail = buildSpotInfoText(spot);
             if (authService.isAdmin()) {
                 String[] opts = {"Nhận xe vào ô này", "Sửa vị trí / loại xe", "Chuyển Bảo trì", "Xóa vị trí"};
                 int ch = JOptionPane.showOptionDialog(this,
-                        "Vị trí: " + spot.getCode() + " (" + spot.getZone() + " - " + spot.getVehicleType().getLabel() + ")\n"
-                                + "Trạng thái: " + spot.getStatus().getLabel(),
+                        detail,
                         "Thao tác vị trí " + spot.getCode(),
                         JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, opts, opts[0]);
                 if (ch == 0) {
@@ -271,8 +284,8 @@ public class ParkingMapPanel extends JPanel {
                 }
             } else {
                 int ch = JOptionPane.showConfirmDialog(this,
-                        "Nhận xe nhanh vào vị trí " + spot.getCode() + " (" + spot.getVehicleType().getLabel() + ")?",
-                        "Xác nhận", JOptionPane.YES_NO_OPTION);
+                        detail + "\n\nNhận xe nhanh vào vị trí " + spot.getCode() + "?",
+                        "Chi tiết vị trí " + spot.getCode(), JOptionPane.YES_NO_OPTION);
                 if (ch == JOptionPane.YES_OPTION) {
                     onQuickCheckInSpot.accept(spot);
                 }
@@ -292,6 +305,32 @@ public class ParkingMapPanel extends JPanel {
                 Theme.showInfo(this, "Vị trí " + spot.getCode() + " đang được bảo trì.");
             }
         }
+    }
+
+    private String buildSpotInfoText(ParkingSpot spot) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Vị trí: ").append(spot.getCode())
+                .append(" (").append(spot.getZone()).append(" - ").append(spot.getVehicleType().getLabel()).append(")\n")
+                .append("Trạng thái: ").append(spot.getStatus().getLabel());
+        if (spot.getStatus() == SpotStatus.RESERVED && spot.getReservedPlate() != null) {
+            sb.append("\n\nThông tin vé tháng đặt trước:")
+                    .append("\n• Biển số: ").append(spot.getReservedPlate())
+                    .append("\n• Chủ xe: ").append(spot.getReservedOwnerName() != null ? spot.getReservedOwnerName() : "-")
+                    .append("\n• Số điện thoại: ").append((spot.getReservedPhone() != null && !spot.getReservedPhone().isBlank())
+                            ? spot.getReservedPhone() : "Chưa có")
+                    .append("\n• Hiệu lực đến: ").append(spot.getReservedEndDate() != null
+                            ? FormatUtil.date(spot.getReservedEndDate()) : "-");
+        }
+        return sb.toString();
+    }
+
+    private static String escHtml(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;");
     }
 
     private void openEditSpotDialog(ParkingSpot spot) {
